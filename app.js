@@ -630,7 +630,7 @@ function renderInner() {
   const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
   $('#applyDesc').textContent = !others ? '只有一張照片。多選幾張之後，可以把這張的設定複製過去。'
     : !what ? '這張還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他張。'
-    : `把第 ${state.cur + 1} 張的${what}複製到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`;
+    : `把當前這張的${what}套用到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`;
   // 第一個按鈕：有圖片時出現（有字＝文字和圖片，沒字＝只套用圖片）；第二個按鈕：只套用文字（沒字就反灰）
   const aa = $('#applyAll'), at = $('#applyText');
   aa.hidden = !hasSt;

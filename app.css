@@ -70,7 +70,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none}
 .sheet-body{flex:0 0 auto;height:var(--bodyH,220px);overflow-y:auto;padding:0 22px;overscroll-behavior:contain;transition:height .42s cubic-bezier(.22,1,.36,1)}
 body.sheet-drag .sheet-body,body.sheet-drag .stage,body.sheet-drag #toast{transition:none}
 .sheet.collapsed .sheet-body{overflow:hidden}
-.tabs{display:flex;align-items:flex-end;gap:22px;border-bottom:1px solid var(--s900);position:sticky;top:0;background:var(--s950);z-index:1}
+/* 分頁列往上滑時會固定在最上面：底色延伸到螢幕兩邊（不然右邊滑出去的樣式選項會從縫隙露出來），底線還是跟內容對齊 */
+.tabs{display:flex;align-items:flex-end;gap:22px;position:sticky;top:0;background:var(--s950);z-index:2;margin:0 -22px;padding:0 22px}
+.tabs::before{content:"";position:absolute;left:22px;right:22px;bottom:0;height:1px;background:var(--s900)}
 .tab{border:0;background:none;padding:6px 0 11px;font-size:15px;color:var(--s600);position:relative}
 .tab.on{color:var(--s50);font-weight:600}
 .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1.5px;background:var(--s50)}
