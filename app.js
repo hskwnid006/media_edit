@@ -11,8 +11,6 @@ const STICKER_MAX = 4000;      // 加上去的圖片最長邊（太大的先縮�
 const SETTINGS_KEY = 'watermark_settings_v1';
 const DEFAULTS = { text: '', style: 'bold', size: 5, color: '#ffffff', opacity: 80, pos: 'br', cx: 0.5, cy: 0.5, shadow: true };
 const COLORS = ['#ffffff', '#000000', '#ff5fa2', '#e53935', '#ffd60a', '#4d8dff'];
-const POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
-const POS_NAMES = { tl: '左上', tc: '上方中間', tr: '右上', ml: '左邊中間', mc: '正中間', mr: '右邊中間', bl: '左下', bc: '下方中間', br: '右下' };
 
 // 文字樣式：都用 iPhone 內建的字型（不用下載，離線也能用）
 const SANS = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
@@ -38,7 +36,7 @@ const IC = {
   drop: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4l-5 6.5a6 6 0 1 0 10 0z"/></svg>',
 };
 
-let S = loadSettings();   // 上次用的文字設定：新加進來的照片會從這裡複製一份，之後每張各自獨立
+let S = loadSettings();   // 上次用的樣式（字型、大小、顏色…）：新加進來的照片沿用這些，但**沒有文字**；只有「套用到其他張」才會把文字帶過去
 const state = {
   items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), t(這張的文字設定), stickers: [], error }
   cur: 0,         // 正在預覽第幾張
@@ -53,6 +51,8 @@ function loadSettings() {
   try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return Object.assign({}, DEFAULTS); }
 }
+function newTextSettings() { return Object.assign({}, S, { text: '', pos: DEFAULTS.pos, cx: DEFAULTS.cx, cy: DEFAULTS.cy }); }
+
 // 目前這張照片的文字設定（還沒選照片時用 S）
 function T() { const it = state.items[state.cur]; return it && it.t ? it.t : S; }
 function saveSettings() {
@@ -93,7 +93,7 @@ function freeCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
 
 /* ---------- 文字浮水印 ----------
    字的大小 = 短邊 × 大小%，所以不管照片解析度多少，看起來的比例都一樣（之後影片也用同一個公式）。
-   位置：九宮格（依每張照片自己算）或自己拖曳的位置（存成照片寬高的比例，所有照片共用）。 */
+   位置：還沒拖過的照片放在右下角（pos 'br'，依每張照片自己算）；拖曳後存成照片寬高的比例（pos 'custom'）。 */
 function wmLayout(ctx, W, H, s) {
   const text = (s.text || '').trim();
   if (!text) return null;
@@ -212,19 +212,73 @@ function drawWatermark(ctx, W, H, s) {
   if (layer) freeCanvas(layer.canvas);
 }
 
-/* ---------- 加上去的圖片（梗圖）：每張照片各自的，位置／大小用照片寬高的比例存，所以預覽和原尺寸一樣 ---------- */
+/* ---------- 加上去的圖片（梗圖）：每張照片各自的，位置／大小用照片寬高的比例存，所以預覽和原尺寸一樣 ----------
+   形狀（跟 IG 一樣，點一下選中的梗圖就換下一個）：原本 → 圓形 → 愛心 → 星形。
+   圓形／愛心／星形是把圖片中間裁成正方形，再剪成那個形狀。 */
+const SHAPES = ['rect', 'circle', 'heart', 'star'];
+const SHAPE_NAMES = { rect: '原本', circle: '圓形', heart: '愛心', star: '星形' };
+
+// 愛心和星形的外框：先算好一圈點，縮放到剛好塞進 1×1 的正方形（中心在 0,0）
+function normalizeShape(pts) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const k = 1 / Math.max(maxX - minX, maxY - minY), mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
+  return pts.map(([x, y]) => [(x - mx) * k, (y - my) * k]);
+}
+const HEART_PTS = normalizeShape(Array.from({ length: 120 }, (_, i) => {
+  const t = i / 120 * Math.PI * 2;
+  return [16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))];
+}));
+const STAR_PTS = normalizeShape(Array.from({ length: 10 }, (_, i) => {
+  const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.5 * 0.48 : 0.5;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}));
+
+function shapePath(ctx, shape, m) {   // m：正方形邊長，中心在 (0,0)
+  ctx.beginPath();
+  if (shape === 'circle') { ctx.arc(0, 0, m / 2, 0, Math.PI * 2); return; }
+  const pts = shape === 'heart' ? HEART_PTS : STAR_PTS;
+  ctx.moveTo(pts[0][0] * m, pts[0][1] * m);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * m, pts[i][1] * m);
+  ctx.closePath();
+}
+
+// 梗圖實際佔的大小（原本：整張圖片；其他形狀：短邊的正方形）
+function stickerSize(s, W) {
+  const dw = s.w * W, dh = dw * s.ar;
+  if (!s.shape || s.shape === 'rect') return { w: dw, h: dh };
+  const m = Math.min(dw, dh);
+  return { w: m, h: m };
+}
+
 function drawStickers(ctx, W, H, list) {
   if (!list || !list.length) return;
   for (const s of list) {
-    const dw = s.w * W, dh = dw * s.ar;
     ctx.save();
     ctx.translate(s.cx * W, s.cy * H);
     ctx.rotate(s.rot);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(s.src, -dw / 2, -dh / 2, dw, dh);
+    if (!s.shape || s.shape === 'rect') {
+      const dw = s.w * W, dh = dw * s.ar;
+      ctx.drawImage(s.src, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      const m = stickerSize(s, W).w;
+      const side = Math.min(s.src.width, s.src.height);
+      shapePath(ctx, s.shape, m);
+      ctx.clip();
+      ctx.drawImage(s.src, (s.src.width - side) / 2, (s.src.height - side) / 2, side, side, -m / 2, -m / 2, m, m);
+    }
     ctx.restore();
   }
+}
+
+function cycleShape(s) {
+  const i = SHAPES.indexOf(s.shape || 'rect');
+  s.shape = SHAPES[(i + 1) % SHAPES.length];
+  invalidate();
+  render();
+  toast(`形狀：${SHAPE_NAMES[s.shape]}`, 1400);
 }
 
 /* ---------- 讀照片 ---------- */
@@ -250,7 +304,7 @@ async function addFiles(fileList) {
   }
   const firstNew = state.items.length;
   for (const file of files) {
-    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: Object.assign({}, S), stickers: [], error: null };
+    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], error: null };
     try {
       const d = await decodeImage(file);
       item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
@@ -286,13 +340,13 @@ async function addStickers(fileList) {
       const photoAr = it.prev.height / it.prev.width;
       let sw = 0.4;                                           // 一開始佔照片寬度 4 成
       if (sw * ar / photoAr > 0.4) sw = 0.4 * photoAr / ar;   // 太高的圖片，高度最多佔 4 成
-      const st = { id: nextId++, src, ar, cx: 0.5 + n * 0.04, cy: 0.5 + n * 0.04, w: sw, rot: 0 };
+      const st = { id: nextId++, src, ar, cx: 0.5 + n * 0.04, cy: 0.5 + n * 0.04, w: sw, rot: 0, shape: 'rect' };
       it.stickers.push(st);
       state.sel = { type: 'sticker', id: st.id };
       n++;
     } catch (e) { toast('這張圖片打不開'); }
   }
-  if (n) { invalidate(); render(); toast('可以直接拖曳；兩指可以旋轉、放大縮小'); }
+  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；再點一下可以換形狀'); }
 }
 
 function removeSticker(id) {
@@ -481,7 +535,7 @@ function render() {
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickHint').textContent = selSticker ? '拖曳移動・兩指或右下角圓點旋轉縮放' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
+  $('#stickHint').textContent = selSticker ? `再點一下換形狀（現在：${SHAPE_NAMES[(cur.stickers.find(x => x.id === state.sel.id) || {}).shape || 'rect']}）` : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
   if (state.busy) { go.disabled = true; return; }
@@ -528,7 +582,8 @@ const cv = $('#preview');
 const cssScale = () => { const r = cv.getBoundingClientRect(); return r.width ? cv.width / r.width : 1; };   // 畫布的 1 個 CSS 像素 = 幾個畫布像素
 
 function stickerGeom(s, W, H) {
-  const hw = s.w * W / 2, hh = hw * s.ar, cos = Math.cos(s.rot), sin = Math.sin(s.rot);
+  const sz = stickerSize(s, W);
+  const hw = sz.w / 2, hh = sz.h / 2, cos = Math.cos(s.rot), sin = Math.sin(s.rot);
   const cx = s.cx * W, cy = s.cy * H;
   const at = (lx, ly) => ({ x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos });
   return { cx, cy, hw, hh, cos, sin, at, del: at(-hw, -hh), rot: at(hw, hh) };
@@ -682,9 +737,10 @@ cv.addEventListener('pointerdown', e => {
   for (let i = it.stickers.length - 1; i >= 0; i--) {
     const s = it.stickers[i];
     if (hitSticker(s, p, W, H, tol)) {
+      const wasSelected = !!(state.sel && state.sel.type === 'sticker' && state.sel.id === s.id);
       it.stickers.splice(i, 1); it.stickers.push(s);   // 點到的移到最上面
       state.sel = { type: 'sticker', id: s.id };
-      gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false };
+      gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false, tapToCycle: wasSelected };
       schedulePreview(); render();
       return;
     }
@@ -748,6 +804,7 @@ function endPointer(e) {
     const g = gesture;
     gesture = null;
     if (g && g.changed) { saveSettings(); invalidate(); render(); }
+    else if (g && g.mode === 'move' && g.target === 'sticker' && g.tapToCycle && !g.moved) cycleShape(g.s);
   }
 }
 cv.addEventListener('pointerup', endPointer);
@@ -808,9 +865,7 @@ function syncOutputs() {
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? T().color : '';
   custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#0b1020' : '#fff') : '';
-  document.querySelectorAll('.grid9 button').forEach(b => b.classList.toggle('on', b.dataset.p === T().pos));
   document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === T().style));
-  $('#posHint').textContent = T().pos === 'custom' ? '目前是你拖曳的位置' : '也可以直接在照片上拖曳文字';
 }
 
 // 換到別張照片時，把那張的設定放進輸入框和滑桿
@@ -847,13 +902,6 @@ function buildControls() {
   ci.value = COLORS.includes(T().color) ? '#ff9500' : T().color;
   ci.addEventListener('input', () => { T().color = ci.value.toLowerCase(); onSettingChange(); });
   sw.appendChild(lab);
-  const g = $('#grid9');
-  for (const p of POSITIONS) {
-    const b = document.createElement('button');
-    b.dataset.p = p; b.innerHTML = '<i></i>'; b.setAttribute('aria-label', POS_NAMES[p]);
-    b.addEventListener('click', () => { T().pos = p; onSettingChange(); });
-    g.appendChild(b);
-  }
   $('#text').addEventListener('input', e => { T().text = e.target.value; onSettingChange(); });
   $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('#size').addEventListener('input', e => { T().size = +e.target.value; onSettingChange(); });
@@ -888,7 +936,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers,
+  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */

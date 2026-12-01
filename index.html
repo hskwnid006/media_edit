@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261201-221551">
+<meta name="app-version" content="20261201-222244">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -57,6 +57,7 @@
         <span class="lab">文字</span>
         <input id="text" type="text" maxlength="60" placeholder="例如：© 我的名字" autocomplete="off" enterkeyhint="done">
       </label>
+      <p class="rowhint">打好字後，直接在照片上拖曳文字就能換位置，兩指可以放大縮小</p>
       <div class="row top">
         <span class="lab">樣式</span>
         <div class="chips" id="styles"></div>
@@ -74,10 +75,6 @@
       <div class="row">
         <span class="lab">顏色</span>
         <div class="swatches" id="swatches"></div>
-      </div>
-      <div class="row top">
-        <span class="lab">位置</span>
-        <div class="poswrap"><div class="grid9" id="grid9"></div><span class="hint" id="posHint"></span></div>
       </div>
       <label class="row">
         <span class="lab">陰影</span>

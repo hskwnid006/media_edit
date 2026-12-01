@@ -83,6 +83,8 @@ main{max-width:640px;margin:0 auto;padding:4px var(--gut) calc(130px + env(safe-
 .hint{flex:1;font-size:13px;color:var(--mut)}
 .row input[type=text]{flex:1;min-width:0;font:inherit;font-size:17px;color:var(--fg);border:0;background:var(--soft);border-radius:10px;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text}
 .row input[type=text]::placeholder{color:var(--mut2)}
+.rowhint{margin:-2px 0 0 68px;padding:0 0 10px;font-size:12.5px;color:var(--mut);border-bottom:1px solid var(--line)}
+.row.text{border-bottom:0}
 .row input[type=range]{flex:1;min-width:0;accent-color:#5b8cff;height:30px;margin:0}
 output{flex:0 0 44px;text-align:right;font-size:15px;color:var(--mut);font-variant-numeric:tabular-nums}
 
@@ -108,14 +110,6 @@ output{flex:0 0 44px;text-align:right;font-size:15px;color:var(--mut);font-varia
 .sw.custom{display:flex;align-items:center;justify-content:center;background:var(--soft);color:var(--acc-t)}
 .sw.custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
 .sw.custom .ic{width:18px;height:18px}
-
-.poswrap{flex:1;display:flex;align-items:center;gap:12px}
-.poswrap .hint{font-size:12.5px;line-height:1.35}
-.grid9{flex-shrink:0;display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,34px);gap:6px;padding:2px;background:var(--soft);border-radius:12px}
-.grid9 button{border:0;border-radius:9px;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
-.grid9 button i{width:10px;height:10px;border-radius:5px;background:var(--mut2)}
-.grid9 button.on{background:var(--surface2)}
-.grid9 button.on i{width:22px;height:6px;border-radius:3px;background:var(--acc-t)}
 
 /* iOS 樣式的開關 */
 .switch{-webkit-appearance:none;appearance:none;position:relative;flex:0 0 51px;width:51px;height:31px;border-radius:16px;background:#2a3452;margin:0;transition:background .2s;cursor:pointer}
