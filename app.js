@@ -662,10 +662,10 @@ function renderInner() {
   one.disabled = !curOk;
   const curDone = !!(curOk && cur.result);
   const allDone = allN > 0 && okItems.filter(hasContent).every(it => it.result);
-  one.textContent = curDone ? '這張存到相簿' : '完成這張';
+  one.textContent = curDone ? '這張存到相簿' : '完成編輯這張';
   all.hidden = !multi;
   all.disabled = !allN;
-  all.textContent = allDone ? `全部存到相簿（${allN}）` : `完成全部（${allN}）`;
+  all.textContent = allDone ? `全部存到相簿（${allN}）` : `完成編輯全部（${allN}）`;
 }
 
 // 圖片分頁：這張照片上的梗圖，點一下選取
