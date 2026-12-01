@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261201-223621">
+<meta name="app-version" content="20261201-224107">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -40,11 +40,14 @@
 
   <!-- 選了照片之後 -->
   <section id="work" hidden>
-    <div class="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
+    <div class="stage" id="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
     <div class="tools">
       <button class="sec" id="addSticker"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-9 9"/></svg><span>加圖片</span></button>
       <button class="sec danger" id="delSticker" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除圖片</span></button>
       <span class="hint" id="stickHint"></span>
+    </div>
+    <div class="shaperow" id="shapeRow" hidden>
+      <div class="seg" id="shapeSeg" role="radiogroup" aria-label="梗圖形狀" tabindex="0"></div>
     </div>
     <div class="thumbs" id="thumbs"></div>
     <div class="applyrow" id="applyRow" hidden>
@@ -109,7 +112,7 @@
     <button class="sheet-b cancel" id="sheetCancel">取消</button>
   </div>
 </div>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon"></span><span id="toastText"></span></div>
 
 <script src="vendor/jpeg-encoder.js"></script>
 <script src="meta.js"></script>

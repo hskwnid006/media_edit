@@ -45,6 +45,7 @@ const state = {
   results: null,  // （測試用）processAll 做好的檔案
   pending: null,  // 做好、等著按「存到相簿」的照片（item[]）
   pendingReload: false,
+  loading: 0,     // 還在讀的照片張數（顯示灰色骨架）
 };
 let nextId = 1;
 
@@ -62,13 +63,35 @@ function saveSettings() {
 }
 
 let toastTimer;
-function toast(msg, ms = 2600) {
+const CHECK_SVG = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function showToast(msg, icon, ms) {
   const t = $('#toast');
-  t.textContent = msg;
+  $('#toastText').textContent = msg;
+  const ic = $('#toastIcon');
+  ic.className = 'ti' + (icon ? ` ${icon}` : '');
+  ic.innerHTML = icon === 'done' ? CHECK_SVG : '';
+  t.style.transform = ''; t.style.opacity = '';
   t.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('on'), ms);
+  if (ms) toastTimer = setTimeout(() => t.classList.remove('on'), ms);
 }
+function toast(msg, ms = 2600) { showToast(msg, '', ms); }
+function toastLoading(msg) { showToast(msg, 'spin', 0); }          // 一直轉圈，直到 toastDone
+function toastDone(msg, ms = 2200) { showToast(msg, 'done', ms); }  // 轉圈變成打勾
+function hideToast() { clearTimeout(toastTimer); $('#toast').classList.remove('on'); }
+(() => {   // 往左或往右滑掉提示
+  const t = $('#toast');
+  let x0 = null;
+  t.addEventListener('pointerdown', e => { x0 = e.clientX; try { t.setPointerCapture(e.pointerId); } catch (err) {} t.classList.add('drag'); });
+  t.addEventListener('pointermove', e => { if (x0 === null) return; const dx = e.clientX - x0; t.style.transform = `translate(calc(-50% + ${dx}px), 0)`; t.style.opacity = String(Math.max(0, 1 - Math.abs(dx) / 160)); });
+  const end = e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0; x0 = null; t.classList.remove('drag');
+    if (Math.abs(dx) > 60) { hideToast(); setTimeout(() => { t.style.transform = ''; t.style.opacity = ''; }, 250); }
+    else { t.style.transform = ''; t.style.opacity = ''; }
+  };
+  t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+})();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function luminance(hex) {
@@ -274,12 +297,68 @@ function drawStickers(ctx, W, H, list) {
   }
 }
 
-function cycleShape(s) {
-  const i = SHAPES.indexOf(s.shape || 'rect');
-  s.shape = SHAPES[(i + 1) % SHAPES.length];
+function setShape(s, shape) {
+  if ((s.shape || 'rect') === shape) return;
+  s.shape = shape;
   invalidate();
   render();
-  toast(`形狀：${SHAPE_NAMES[s.shape]}`, 1400);
+}
+function cycleShape(s) {
+  const i = SHAPES.indexOf(s.shape || 'rect');
+  setShape(s, SHAPES[(i + 1) % SHAPES.length]);
+}
+
+const SHAPE_ICONS = {
+  rect: '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1.5"/></svg>',
+  circle: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',
+  heart: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/></svg>',
+  star: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.7-3.8 3.6.9 5.1L12 16.2l-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z"/></svg>',
+};
+function selectedSticker() {
+  const it = state.items[state.cur];
+  return it && state.sel && state.sel.type === 'sticker' ? it.stickers.find(x => x.id === state.sel.id) : null;
+}
+function buildShapeSeg() {
+  const seg = $('#shapeSeg');
+  seg.innerHTML = '<i class="seg-pill" aria-hidden="true"></i>';
+  SHAPES.forEach((sh, i) => {
+    const b = document.createElement('button');
+    b.className = 'seg-b'; b.dataset.shape = sh; b.setAttribute('role', 'radio');
+    b.innerHTML = `${SHAPE_ICONS[sh]}<span>${SHAPE_NAMES[sh]}</span>`;
+    seg.appendChild(b);
+  });
+  // 點一下或按住左右拖：膠囊跟著手指滑過去
+  let dragging = false;
+  const pickAt = x => {
+    const r = seg.getBoundingClientRect();
+    const i = clamp(Math.floor((x - r.left) / (r.width / SHAPES.length)), 0, SHAPES.length - 1);
+    const st = selectedSticker();
+    if (st) setShape(st, SHAPES[i]);
+  };
+  seg.addEventListener('pointerdown', e => { dragging = true; try { seg.setPointerCapture(e.pointerId); } catch (err) {} seg.classList.add('press'); pickAt(e.clientX); });
+  seg.addEventListener('pointermove', e => { if (dragging) pickAt(e.clientX); });
+  const end = () => { dragging = false; seg.classList.remove('press'); };
+  seg.addEventListener('pointerup', end); seg.addEventListener('pointercancel', end);
+  seg.addEventListener('keydown', e => {
+    const st = selectedSticker(); if (!st) return;
+    const i = SHAPES.indexOf(st.shape || 'rect');
+    if (e.key === 'ArrowRight') setShape(st, SHAPES[Math.min(SHAPES.length - 1, i + 1)]);
+    if (e.key === 'ArrowLeft') setShape(st, SHAPES[Math.max(0, i - 1)]);
+  });
+}
+let lastSegIndex = -1;
+function syncShapeSeg() {
+  const st = selectedSticker();
+  $('#shapeRow').hidden = !st || state.busy;
+  if (!st) { lastSegIndex = -1; return; }
+  const i = SHAPES.indexOf(st.shape || 'rect');
+  const seg = $('#shapeSeg'), pill = seg.querySelector('.seg-pill');
+  seg.querySelectorAll('.seg-b').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-checked', String(j === i)); });
+  pill.style.transform = `translateX(${i * 100}%)`;
+  if (lastSegIndex !== -1 && lastSegIndex !== i) {   // 滑過去時稍微拉長一下
+    pill.classList.remove('stretch'); void pill.offsetWidth; pill.classList.add('stretch');
+  }
+  lastSegIndex = i;
 }
 
 /* ---------- 讀照片 ---------- */
@@ -304,6 +383,8 @@ async function addFiles(fileList) {
     files = files.slice(0, Math.max(0, room));
   }
   const firstNew = state.items.length;
+  state.loading = files.length;
+  render();
   for (const file of files) {
     const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], result: null, error: null };
     try {
@@ -317,7 +398,11 @@ async function addFiles(fileList) {
     } catch (e) { item.error = e.message; }
     item.thumb = makeThumb(item);
     state.items.push(item);
+    state.loading--;
+    if (state.items.length === firstNew + 1) state.cur = firstNew;   // 第一張讀好就先顯示
+    render();
   }
+  state.loading = 0;
   state.cur = Math.min(firstNew, state.items.length - 1);
   state.sel = null;
   resetPending();
@@ -347,7 +432,7 @@ async function addStickers(fileList) {
       n++;
     } catch (e) { toast('這張圖片打不開'); }
   }
-  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；再點一下可以換形狀'); }
+  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；下面可以選形狀'); }
 }
 
 function removeSticker(id) {
@@ -472,6 +557,7 @@ async function renderItems(items, force) {
   let failed = 0;
   for (let i = 0; i < todo.length; i++) {
     setProgress(i, todo.length, 0);
+    toastLoading(todo.length > 1 ? `正在處理第 ${i + 1}／${todo.length} 張` : '正在處理照片');
     await tick();
     try { todo[i].result = await renderFull(todo[i], f => setProgress(i, todo.length, f)); }
     catch (e) { failed++; todo[i].result = null; console.warn(e); }
@@ -479,6 +565,7 @@ async function renderItems(items, force) {
   setProgress(todo.length, todo.length, 0);
   state.busy = false;
   if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
+  else toastDone(todo.length > 1 ? `${todo.length} 張都做好了` : '做好了');
 }
 
 // （測試用）全部重做一次
@@ -548,15 +635,17 @@ function invalidate() {
 function resetPending() { state.results = null; state.pending = null; }
 
 function render() {
-  const has = state.items.length > 0;
+  const has = state.items.length > 0 || state.loading > 0;
+  $('#stage').classList.toggle('skel', !state.items.length && state.loading > 0);
   $('#empty').hidden = has;
   $('#work').hidden = !has;
   $('#bar').hidden = !has;
-  $('#clear').hidden = !has || state.busy;
+  $('#clear').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
   const okItems = state.items.filter(it => !it.error);
   $('#sub').textContent = has ? `已選 ${state.items.length}／${MAX_FILES} 張，只在這支手機處理` : '只在這支手機處理，不會上傳';
   if (!has) return;
+  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; $('#applyRow').hidden = true; return; }   // 第一張還在讀
   const cur = state.items[state.cur];
   if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
   renderThumbs();
@@ -568,7 +657,8 @@ function render() {
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickHint').textContent = selSticker ? `再點一下換形狀（現在：${SHAPE_NAMES[(cur.stickers.find(x => x.id === state.sel.id) || {}).shape || 'rect']}）` : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
+  syncShapeSeg();
+  $('#stickHint').textContent = selSticker ? '選形狀，或再點一下梗圖切換' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
   document.body.classList.toggle('busy', state.busy);
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
@@ -614,7 +704,12 @@ function renderThumbs() {
     }
     box.appendChild(b);
   });
-  if (state.items.length < MAX_FILES && !state.busy) {
+  for (let i = 0; i < state.loading; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'th skel'; sk.setAttribute('aria-hidden', 'true');
+    box.appendChild(sk);
+  }
+  if (state.items.length + state.loading < MAX_FILES && !state.busy && !state.loading) {
     const add = document.createElement('button');
     add.className = 'th add'; add.innerHTML = IC.plus; add.setAttribute('aria-label', '再加照片');
     add.addEventListener('click', pick);
@@ -981,6 +1076,7 @@ $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
 $('#cancelReady').addEventListener('click', () => { state.pending = null; render(); });
 buildControls();
+buildShapeSeg();
 render();
 
 // 給自動測試用（不會連到任何地方）

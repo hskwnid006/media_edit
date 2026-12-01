@@ -126,6 +126,9 @@ output{flex:0 0 44px;text-align:right;font-size:15px;color:var(--mut);font-varia
 .switch::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s}
 .switch:checked{background:var(--acc)}
 .switch:checked::before{transform:translateX(20px)}
+.switch::before{transition:transform .2s,width .15s}
+.switch:active::before{width:33px}
+.switch:checked:active::before{transform:translateX(14px)}
 
 /* 底部按鈕列 */
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:10px max(var(--gut),calc((100vw - 640px) / 2 + var(--gut))) calc(10px + env(safe-area-inset-bottom))}
@@ -134,7 +137,37 @@ output{flex:0 0 44px;text-align:right;font-size:15px;color:var(--mut);font-varia
 .prog{height:4px;border-radius:2px;background:var(--line);margin:0 2px 10px;overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--acc-t);transition:width .2s}
 
-#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,10px);max-width:calc(100vw - 40px);background:#e9edf6;color:#0b1020;font-size:14px;font-weight:500;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;text-align:center}
-#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,10px);max-width:calc(100vw - 40px);display:flex;align-items:center;gap:9px;background:#e9edf6;color:#0b1020;font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast.drag{transition:none}
+/* 提示前面的小圖示：轉圈 → 打勾（線條自己畫出來） */
+.ti{display:none;flex:0 0 18px;width:18px;height:18px}
+.ti.spin{display:block;border-radius:50%;border:2.2px solid rgba(11,16,32,.15);border-top-color:#2c56c0;animation:spin .7s linear infinite}
+.ti.done{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#2fa66a;animation:pop .25s ease-out}
+.ti.done svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:draw .35s .1s ease-out forwards}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{transform:scale(.4)}60%{transform:scale(1.15)}to{transform:scale(1)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* 讀照片時的灰色骨架：晚一點才淡入（很快讀完就不會閃一下），上面有一道柔和的光掃過 */
+.skel{position:relative;overflow:hidden;background:var(--surface2)!important;animation:skin .2s .15s both}
+.skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:sheen 1.3s ease-in-out infinite}
+.stage.skel{height:min(300px,40vh)}
+.stage.skel canvas{visibility:hidden}
+.th.skel{border-radius:10px}
+@keyframes skin{from{opacity:0}to{opacity:1}}
+@keyframes sheen{to{transform:translateX(100%)}}
+
+/* 梗圖形狀：滑動的膠囊選擇器 */
+.shaperow{padding:10px 0 0}
+.seg{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:var(--soft);border-radius:14px;padding:3px;touch-action:none;outline:none}
+.seg:focus-visible{box-shadow:0 0 0 2px var(--acc-t)}
+.seg-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 4);border-radius:11px;background:var(--acc);transition:transform .28s cubic-bezier(.3,1.3,.5,1);pointer-events:none}
+.seg-pill.stretch{animation:stretch .28s ease-out}
+.seg.press .seg-pill{filter:brightness(1.1)}
+@keyframes stretch{40%{scale:1.12 .94}}
+.seg-b{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;border:0;background:none;color:var(--mut);font-size:14px;font-weight:600;padding:0 4px;transition:color .2s}
+.seg-b.on{color:#fff}
+.seg-b .ic{width:17px;height:17px}
 
 @media (hover:hover){.primary:hover:not(:disabled){background:var(--acc-d)}.link:hover{text-decoration:underline}}
