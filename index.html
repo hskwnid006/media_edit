@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261201-231640">
+<meta name="app-version" content="20261201-232736">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -21,92 +21,99 @@
 <title>媒體編輯</title>
 </head>
 <body>
-<header class="ph">
-  <div>
-    <p class="eyebrow" id="sub">只在這支手機處理，不會上傳</p>
-    <h1>媒體編輯</h1>
+<!-- 還沒選照片 -->
+<section id="empty" class="empty">
+  <p class="lbl">Media Edit · 01</p>
+  <h1>媒體編輯</h1>
+  <p class="lead">在照片上加文字和圖片。<br>一次 1～5 張，只在這支手機處理，不會上傳。</p>
+  <button class="primary" id="pick">選擇照片</button>
+  <p class="foot lbl">Offline · Private · Original size</p>
+</section>
+
+<!-- 選了照片之後：照片滿版，設定在下面拉起來的面板 -->
+<section id="work" hidden>
+  <div class="stage" id="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
+  <div class="topbar">
+    <span class="pill mono" id="counter">1 / 1</span>
+    <button class="pill" id="clear">清除</button>
   </div>
-  <button class="link" id="clear" hidden>清除</button>
-</header>
 
-<main>
-  <!-- 還沒選照片 -->
-  <section id="empty" class="card empty">
-    <svg class="ic big" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="13" rx="2.5"/><circle cx="15.5" cy="9" r="1.6"/><path d="M5.5 15.5l4-4.5 3.5 4 2-2 3 2.5"/><path d="M8 20.5h8"/></svg>
-    <h2>選照片，加上文字或圖片</h2>
-    <p>一次 1～5 張。照片不會上傳到任何地方，全部在這支手機裡處理，沒有網路也能用。</p>
-    <button class="primary" id="pick">選擇照片</button>
-  </section>
-
-  <!-- 選了照片之後 -->
-  <section id="work" hidden>
-    <div class="stage" id="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
-    <div class="tools">
-      <button class="sec" id="addSticker"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-9 9"/></svg><span>加圖片</span></button>
-      <button class="sec danger" id="delSticker" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除圖片</span></button>
-      <span class="hint" id="stickHint"></span>
-    </div>
-    <div class="thumbs" id="thumbs"></div>
-    <div class="applyrow" id="applyRow" hidden>
-      <span class="hint" id="editing"></span>
-      <button class="sec" id="apply"></button>
+  <div class="sheet" id="sheet">
+    <div class="sheet-hd" id="sheetHd">
+      <button class="grab" id="grab" aria-label="收起或拉開面板"><i></i></button>
+      <div class="thumbs" id="thumbs"></div>
     </div>
 
-    <div class="card settings">
-      <label class="row text">
-        <span class="lab">文字</span>
-        <input id="text" type="text" maxlength="60" placeholder="例如：© 我的名字" autocomplete="off" enterkeyhint="done">
-      </label>
-      <p class="rowhint">打好字後，直接在照片上拖曳文字就能換位置，兩指可以放大縮小</p>
-      <div class="row top">
-        <span class="lab">樣式</span>
-        <div class="chips" id="styles"></div>
+    <div class="sheet-body" id="sheetBody">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="text" role="tab">文字</button>
+        <button class="tab" data-tab="img" role="tab">圖片</button>
+        <button class="tab" data-tab="apply" role="tab">套用</button>
+        <span class="no mono" id="photoNo">NO. 01</span>
       </div>
-      <div class="row">
-        <span class="lab">大小</span>
-        <input id="size" type="range" min="2" max="15" step="0.5">
-        <output id="sizeOut"></output>
-      </div>
-      <div class="row">
-        <span class="lab">透明度</span>
-        <input id="opacity" type="range" min="10" max="100" step="5">
-        <output id="opacityOut"></output>
-      </div>
-      <div class="row">
-        <span class="lab">顏色</span>
-        <div class="swatches" id="swatches"></div>
-      </div>
-      <label class="row">
-        <span class="lab">陰影</span>
-        <span class="hint">讓字在亮的地方也看得清楚</span>
-        <input id="shadow" type="checkbox" class="switch">
-      </label>
-    </div>
-  </section>
-</main>
 
-<div class="bar" id="bar" hidden>
-  <p class="note" id="note"></p>
-  <div class="prog" id="prog" hidden><i id="progFill"></i></div>
-  <div class="btns" id="btns">
-    <button class="primary" id="saveOne">儲存這張</button>
-    <button class="primary" id="saveAll">儲存全部</button>
+      <!-- 文字 -->
+      <div class="panel" data-panel="text">
+        <input id="text" class="bigtext" type="text" maxlength="60" placeholder="輸入文字" autocomplete="off" enterkeyhint="done" aria-label="浮水印文字">
+        <div class="grid">
+          <span class="lbl">Style</span>
+          <div class="opts" id="styles"></div>
+          <span class="lbl">Size</span>
+          <div class="num"><input id="size" type="range" min="2" max="15" step="0.5" aria-label="大小"><output id="sizeOut" class="mono"></output></div>
+          <span class="lbl">Opacity</span>
+          <div class="num"><input id="opacity" type="range" min="10" max="100" step="5" aria-label="透明度"><output id="opacityOut" class="mono"></output></div>
+          <span class="lbl">Color</span>
+          <div class="swatches" id="swatches"></div>
+          <span class="lbl">Shadow</span>
+          <div class="shadowrow"><input id="shadow" type="checkbox" class="switch" aria-label="陰影"></div>
+        </div>
+      </div>
+
+      <!-- 圖片（梗圖） -->
+      <div class="panel" data-panel="img" hidden>
+        <div class="imgrow">
+          <button class="outline" id="addSticker"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>加入圖片</span></button>
+          <button class="outline danger" id="delSticker" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button>
+        </div>
+        <p class="lbl" id="stickCount">Images · 0</p>
+        <div class="stickers" id="stickers"></div>
+      </div>
+
+      <!-- 套用到其他張 -->
+      <div class="panel" data-panel="apply" hidden>
+        <p class="lbl" id="applyLbl">Apply to others</p>
+        <p class="desc" id="applyDesc"></p>
+        <div class="applybtns">
+          <button class="outline wide" id="applyAll">文字和圖片</button>
+          <button class="outline wide" id="applyText">只有文字</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="savebar" id="bar">
+      <div class="prog" id="prog" hidden><i id="progFill"></i></div>
+      <div class="btns" id="btns">
+        <button class="outline" id="saveOne">儲存這張</button>
+        <button class="primary" id="saveAll">儲存全部</button>
+      </div>
+      <div class="btns" id="readyBtns" hidden>
+        <button class="outline" id="cancelReady">取消</button>
+        <button class="primary" id="go">存到相簿</button>
+      </div>
+    </div>
   </div>
-  <div class="btns" id="readyBtns" hidden>
-    <button class="sec2" id="cancelReady">取消</button>
-    <button class="primary" id="go">存到相簿</button>
-  </div>
-</div>
+</section>
 
 <input type="file" id="file" class="vh" accept="image/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
-<div id="sheet" class="sheet-bg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <p class="sheet-t" id="sheetTitle"></p>
-    <p class="sheet-d" id="sheetDesc"></p>
-    <button class="sheet-b" id="sheetAll">文字和圖片都套用</button>
-    <button class="sheet-b" id="sheetText">只套用文字</button>
-    <button class="sheet-b cancel" id="sheetCancel">取消</button>
+
+<!-- 清除前確認 -->
+<div id="confirm" class="dlg-bg" hidden>
+  <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="confirmT">
+    <p class="dlg-t" id="confirmT">清除全部照片？</p>
+    <p class="dlg-d">還沒存的編輯會不見。</p>
+    <button class="primary danger" id="confirmOk">清除</button>
+    <button class="outline wide" id="confirmCancel">取消</button>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon"></span><span id="toastText"></span></div>

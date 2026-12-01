@@ -46,6 +46,7 @@ const state = {
   pending: null,  // 做好、等著按「存到相簿」的照片（item[]）
   pendingReload: false,
   loading: 0,     // 還在讀的照片張數（顯示灰色骨架）
+  tab: 'text',    // 面板目前的分頁：text／img／apply
 };
 let nextId = 1;
 
@@ -378,6 +379,7 @@ async function addStickers(fileList) {
       const st = { id: nextId++, src, ar, cx: 0.5 + n * 0.04, cy: 0.5 + n * 0.04, w: sw, rot: 0, shape: 'rect' };
       it.stickers.push(st);
       state.sel = { type: 'sticker', id: st.id };
+      state.tab = 'img';
       n++;
     } catch (e) { toast('這張圖片打不開'); }
   }
@@ -426,7 +428,8 @@ function removeItem(id) {
 
 function clearAll() {
   for (const it of state.items) freeItem(it);
-  state.items = []; state.cur = 0; state.sel = null;
+  state.items = []; state.cur = 0; state.sel = null; state.tab = 'text';
+  $('#sheet').classList.remove('collapsed');
   resetPending();
   render();
   if (state.pendingReload) location.reload();
@@ -583,55 +586,100 @@ function invalidate() {
 }
 function resetPending() { state.results = null; state.pending = null; }
 
-function render() {
+// 畫面更新完，馬上量面板高度 → 照片區同一個畫格就跟著變（不用等 ResizeObserver）
+function render() { renderInner(); updateSheetH(); }
+function updateSheetH() {
+  const h = $('#work').hidden ? 0 : $('#sheet').getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--sheetH', `${Math.round(h)}px`);
+}
+function renderInner() {
   const has = state.items.length > 0 || state.loading > 0;
   $('#stage').classList.toggle('skel', !state.items.length && state.loading > 0);
   $('#empty').hidden = has;
   $('#work').hidden = !has;
-  $('#bar').hidden = !has;
   $('#clear').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
+  document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
-  $('#sub').textContent = has ? `已選 ${state.items.length}／${MAX_FILES} 張，只在這支手機處理` : '只在這支手機處理，不會上傳';
   if (!has) return;
-  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; $('#applyRow').hidden = true; return; }   // 第一張還在讀
+  $('#counter').textContent = `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
+  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; return; }   // 第一張還在讀
+  $('#bar').hidden = false;
   const cur = state.items[state.cur];
   if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
   renderThumbs();
   drawPreview();
-  const others = state.items.filter(it => it !== cur && !it.error).length;
-  $('#applyRow').hidden = !others || !cur || !!cur.error || state.busy;
-  $('#editing').textContent = `正在編輯第 ${state.cur + 1} 張，其他張不受影響`;
-  $('#apply').textContent = `套用到其他 ${others} 張`;
+  $('#photoNo').textContent = `NO. ${String(state.cur + 1).padStart(2, '0')}`;
+  // 分頁
+  document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });
+  // 圖片
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickHint').textContent = selSticker ? '' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
-  document.body.classList.toggle('busy', state.busy);
-  const go = $('#go'), note = $('#note');
+  $('#stickCount').textContent = `Images · ${cur ? cur.stickers.length : 0}`;
+  renderStickerList(cur);
+  // 套用到其他張
+  const others = state.items.filter(it => it !== cur && !it.error).length;
+  const hasSt = !!(cur && cur.stickers.length);
+  $('#applyLbl').textContent = others ? `Apply to ${others} other${others > 1 ? 's' : ''}` : 'Apply to others';
+  $('#applyDesc').textContent = others
+    ? `把第 ${state.cur + 1} 張的文字${hasSt ? '和圖片' : ''}複製到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`
+    : '只有一張照片。多選幾張之後，可以把這張的設定複製過去。';
+  $('#applyAll').hidden = !hasSt;
+  $('#applyAll').disabled = !others || state.busy;
+  const at = $('#applyText');
+  at.className = 'outline wide';   // 一個畫面只有一個米白主按鈕（儲存全部）
+  at.style.flex = '1';
+  at.textContent = hasSt ? '只有文字' : '套用文字';
+  at.disabled = !others || state.busy;
+  // 儲存列
+  const go = $('#go');
   $('#prog').hidden = !state.busy;
   const ready = !!state.pending;
   $('#btns').hidden = state.busy || ready;
   $('#readyBtns').hidden = !(state.busy || ready);
   $('#cancelReady').hidden = state.busy;
-  if (state.busy) { go.disabled = true; note.textContent = '處理中，請稍等（照片保持原尺寸，大張的要幾秒）'; return; }
+  if (state.busy) { go.disabled = true; return; }
   if (ready) {
     const n = state.pending.length;
     go.disabled = false;
     go.innerHTML = `${IC.save}<span>存到相簿（${n} 張）</span>`;
-    note.textContent = `做好了。按下去後，在選單裡選「儲存${n > 1 ? ` ${n} 張` : ''}影像」`;
     return;
   }
   const curOk = !!(cur && !cur.error && hasContent(cur));
   const allN = okItems.filter(hasContent).length;
+  const multi = okItems.length > 1;
   const one = $('#saveOne'), all = $('#saveAll');
+  one.className = multi ? 'outline' : 'primary';
+  one.style.flex = multi ? '' : '1';
   one.disabled = !curOk;
-  all.hidden = okItems.length <= 1;
+  one.textContent = '儲存這張';
+  all.hidden = !multi;
   all.disabled = !allN;
-  one.innerHTML = `${IC.save}<span>儲存這張</span>`;
-  all.textContent = `儲存全部（${allN} 張）`;
-  one.classList.toggle('alt', okItems.length > 1);
-  note.textContent = !allN ? '先在下面輸入文字，或在照片上加圖片' : !curOk ? '這張還沒有文字或圖片' : '';
+  all.textContent = `儲存全部（${allN}）`;
+}
+
+// 圖片分頁：這張照片上的梗圖，點一下選取
+function renderStickerList(cur) {
+  const box = $('#stickers');
+  box.textContent = '';
+  if (!cur) return;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const st of cur.stickers) {
+    if (!st.thumb) {
+      const c = makeCanvas(Math.round(54 * dpr), Math.round(54 * dpr)), x = c.getContext('2d');
+      const side = Math.min(st.src.width, st.src.height);
+      x.drawImage(st.src, (st.src.width - side) / 2, (st.src.height - side) / 2, side, side, 0, 0, c.width, c.height);
+      st.thumb = c;
+    }
+    const b = document.createElement('button');
+    b.className = 'stk' + (state.sel && state.sel.id === st.id ? ' on' : '');
+    b.setAttribute('aria-label', '選這張圖片');
+    b.appendChild(st.thumb);
+    b.addEventListener('click', () => { state.sel = { type: 'sticker', id: st.id }; render(); });
+    box.appendChild(b);
+  }
 }
 
 function renderThumbs() {
@@ -840,6 +888,7 @@ cv.addEventListener('pointerdown', e => {
   const L = textBox(W, H);
   if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) {
     state.sel = { type: 'text' };
+    state.tab = 'text';
     gesture = { mode: 'move', target: 'text', start: p, offX: p.x - L.cx, offY: p.y - L.cy, moved: false, changed: false };
     schedulePreview(); render();
     return;
@@ -851,6 +900,7 @@ cv.addEventListener('pointerdown', e => {
       const wasSelected = !!(state.sel && state.sel.type === 'sticker' && state.sel.id === s.id);
       it.stickers.splice(i, 1); it.stickers.push(s);   // 點到的移到最上面
       state.sel = { type: 'sticker', id: s.id };
+      state.tab = 'img';
       gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false, tapToCycle: wasSelected };
       schedulePreview(); render();
       return;
@@ -924,21 +974,6 @@ cv.addEventListener('pointercancel', endPointer);
 window.addEventListener('resize', schedulePreview);
 
 /* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
-function openApplySheet() {
-  const cur = state.items[state.cur];
-  if (!cur || state.busy) return;
-  const n = state.items.filter(it => it !== cur && !it.error).length;
-  if (!n) return;
-  $('#sheetTitle').textContent = `把第 ${state.cur + 1} 張的設定套用到其他 ${n} 張`;
-  const hasSt = cur.stickers.length > 0;
-  $('#sheetAll').hidden = !hasSt;
-  $('#sheetText').textContent = hasSt ? '只套用文字' : '套用文字';
-  $('#sheetText').classList.toggle('alt', hasSt);
-  $('#sheetDesc').textContent = hasSt ? '其他照片原本的文字（選第一個的話連圖片）會被換掉。套用後每張還是可以各自調整。' : '其他照片原本的文字會被換掉。套用後每張還是可以各自調整。';
-  $('#sheet').hidden = false;
-}
-function closeSheet() { $('#sheet').hidden = true; }
-
 function applyToOthers(withStickers) {
   const src = state.items[state.cur];
   if (!src) return;
@@ -951,11 +986,10 @@ function applyToOthers(withStickers) {
     if (withStickers) {
       // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
       const short = Math.min(it.w, it.h) || 1;
-      it.stickers = src.stickers.map(st => Object.assign({}, st, { id: nextId++, w: st.w * src.w / srcShort * short / (it.w || 1) }));
+      it.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, id: nextId++, w: st.w * src.w / srcShort * short / (it.w || 1) }));
     }
     n++;
   }
-  closeSheet();
   resetPending();
   render();
   toast(`已套用到其他 ${n} 張，每張還是可以各自調整`);
@@ -969,9 +1003,11 @@ function onSettingChange() {
   render();
 }
 
+function setRangeFill(el) { el.style.setProperty('--p', `${(el.value - el.min) / (el.max - el.min) * 100}%`); }
 function syncOutputs() {
-  $('#sizeOut').textContent = T().size;
+  $('#sizeOut').textContent = String(T().size).padStart(2, '0');
   $('#opacityOut').textContent = `${T().opacity}%`;
+  setRangeFill($('#size')); setRangeFill($('#opacity'));
   document.querySelectorAll('.sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === T().color));
   const custom = $('.sw.custom');
   const isCustom = !COLORS.includes(T().color);
@@ -997,7 +1033,7 @@ function buildControls() {
   for (const st of STYLES) {
     const b = document.createElement('button');
     b.className = `chip st-${st.id}`; b.dataset.s = st.id;
-    b.innerHTML = `<span class="sample">Aa字</span><span class="nm">${st.name}</span>`;
+    b.textContent = st.name;
     b.addEventListener('click', () => { T().style = st.id; onSettingChange(); });
     chips.appendChild(b);
   }
@@ -1036,12 +1072,44 @@ $('#stickerFile').addEventListener('change', async e => {
   e.target.value = '';
 });
 $('#delSticker').addEventListener('click', () => { if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id); });
-$('#clear').addEventListener('click', clearAll);
-$('#apply').addEventListener('click', openApplySheet);
-$('#sheetAll').addEventListener('click', () => applyToOthers(true));
-$('#sheetText').addEventListener('click', () => applyToOthers(false));
-$('#sheetCancel').addEventListener('click', closeSheet);
-$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+// 清除前先確認
+$('#clear').addEventListener('click', () => { if (!state.busy) $('#confirm').hidden = false; });
+$('#confirmOk').addEventListener('click', () => { $('#confirm').hidden = true; clearAll(); });
+$('#confirmCancel').addEventListener('click', () => { $('#confirm').hidden = true; });
+$('#confirm').addEventListener('click', e => { if (e.target.id === 'confirm') $('#confirm').hidden = true; });
+$('#applyAll').addEventListener('click', () => applyToOthers(true));
+$('#applyText').addEventListener('click', () => applyToOthers(false));
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
+
+/* ---------- 面板：點上面的橫槓或往下拉收起來（看完整照片），往上拉打開 ---------- */
+function setCollapsed(on) { $('#sheet').classList.toggle('collapsed', on); updateSheetH(); schedulePreview(); }
+let sheetDragged = 0;
+$('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400) return; setCollapsed(!$('#sheet').classList.contains('collapsed')); });
+(() => {
+  const hd = $('#sheetHd');
+  let y0 = null, x0 = 0;
+  hd.addEventListener('pointerdown', e => { y0 = e.clientY; x0 = e.clientX; });
+  hd.addEventListener('pointerup', e => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0, dx = e.clientX - x0; y0 = null;
+    if (Math.abs(dy) < 30 || Math.abs(dy) < Math.abs(dx)) return;   // 左右滑是在捲縮圖
+    sheetDragged = Date.now();
+    setCollapsed(dy > 0);
+  });
+  hd.addEventListener('pointercancel', () => { y0 = null; });
+})();
+// 面板高度變了 → 照片區跟著變（照片永遠在面板上面、完整看得到）
+const sheetRO = new ResizeObserver(() => { updateSheetH(); schedulePreview(); });
+sheetRO.observe($('#sheet'));
+// iPhone 鍵盤跳出來時，面板跟著往上移，不會被鍵盤蓋住
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const onVV = () => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--kb', `${Math.round(kb)}px`);
+  };
+  vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
+}
 $('#saveOne').addEventListener('click', () => save('one'));
 $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
