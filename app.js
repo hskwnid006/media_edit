@@ -429,7 +429,7 @@ function removeItem(id) {
 function clearAll() {
   for (const it of state.items) freeItem(it);
   state.items = []; state.cur = 0; state.sel = null; state.tab = 'text';
-  $('#sheet').classList.remove('collapsed');
+  setBodyH(BODY_H, false);
   resetPending();
   render();
   if (state.pendingReload) location.reload();
@@ -588,8 +588,10 @@ function resetPending() { state.results = null; state.pending = null; }
 
 // 畫面更新完，馬上量面板高度 → 照片區同一個畫格就跟著變（不用等 ResizeObserver）
 function render() { renderInner(); updateSheetH(); }
+// 面板高度 = 上面（橫槓＋縮圖）＋內容區（固定高度，收起時是 0）＋儲存列。用算的，不用量，拖曳和動畫時照片區才會跟面板完全同步
 function updateSheetH() {
-  const h = $('#work').hidden ? 0 : $('#sheet').getBoundingClientRect().height;
+  let h = 0;
+  if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);
   document.documentElement.style.setProperty('--sheetH', `${Math.round(h)}px`);
 }
 function renderInner() {
@@ -788,6 +790,8 @@ function drawSelection(ctx, it, W, H) {
   ctx.restore();
 }
 
+const BODY_H = 220;     // 面板內容區的高度（跟「圖片」分頁一樣高）
+let bodyH = BODY_H;
 let rafPending = false;
 function schedulePreview() {
   if (rafPending) return;
@@ -1081,25 +1085,61 @@ $('#applyAll').addEventListener('click', () => applyToOthers(true));
 $('#applyText').addEventListener('click', () => applyToOthers(false));
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
 
-/* ---------- 面板：點上面的橫槓或往下拉收起來（看完整照片），往上拉打開 ---------- */
-function setCollapsed(on) { $('#sheet').classList.toggle('collapsed', on); updateSheetH(); schedulePreview(); }
+/* ---------- 面板：跟著手指拉（往下收起看完整照片、往上打開），放開後順順地滑到定位 ----------
+   內容區固定高度（BODY_H），不管哪個分頁照片都一樣大；文字分頁放不下的選項在裡面上下滑。 */
+function setBodyH(h, animate) {
+  const sheet = $('#sheet');
+  bodyH = h;
+  document.body.classList.toggle('sheet-drag', !animate);
+  sheet.style.setProperty('--bodyH', `${h}px`);
+  sheet.classList.toggle('collapsed', h < 1);
+  updateSheetH();
+  if (animate) schedulePreview();
+}
+function setCollapsed(on) { setBodyH(on ? 0 : BODY_H, true); }
 let sheetDragged = 0;
-$('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400) return; setCollapsed(!$('#sheet').classList.contains('collapsed')); });
+$('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400) return; setCollapsed(bodyH > BODY_H / 2); });
 (() => {
   const hd = $('#sheetHd');
-  let y0 = null, x0 = 0;
-  hd.addEventListener('pointerdown', e => { y0 = e.clientY; x0 = e.clientX; });
-  hd.addEventListener('pointerup', e => {
-    if (y0 === null) return;
-    const dy = e.clientY - y0, dx = e.clientX - x0; y0 = null;
-    if (Math.abs(dy) < 30 || Math.abs(dy) < Math.abs(dx)) return;   // 左右滑是在捲縮圖
-    sheetDragged = Date.now();
-    setCollapsed(dy > 0);
+  let start = null;   // { x, y, h, id }
+  let dragging = false, lastY = 0, lastT = 0, vel = 0;
+  hd.addEventListener('pointerdown', e => {
+    if (state.busy) return;
+    start = { x: e.clientX, y: e.clientY, h: bodyH, id: e.pointerId };
+    dragging = false; lastY = e.clientY; lastT = performance.now(); vel = 0;
   });
-  hd.addEventListener('pointercancel', () => { y0 = null; });
+  hd.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y, dx = e.clientX - start.x;
+    if (!dragging) {
+      if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(dx)) return;   // 左右滑是在捲縮圖
+      dragging = true;
+      try { hd.setPointerCapture(e.pointerId); } catch (err) {}   // 確定是上下拉才抓住手指（不然點縮圖會點不到）
+    }
+    e.preventDefault();
+    let h = start.h - dy;
+    if (h > BODY_H) h = BODY_H + Math.min(28, (h - BODY_H) * 0.25);   // 超過一點點會有彈性
+    if (h < 0) h = 0;
+    setBodyH(h, false);
+    const now = performance.now(), dt = Math.max(1, now - lastT);
+    vel = 0.7 * vel + 0.3 * ((e.clientY - lastY) / dt);   // 速度（像素／毫秒，往下是正）
+    lastY = e.clientY; lastT = now;
+  });
+  const end = e => {
+    if (!start || (e && e.pointerId !== start.id)) return;
+    const wasDragging = dragging;
+    start = null; dragging = false;
+    if (!wasDragging) return;
+    sheetDragged = Date.now();
+    // 甩得快就看方向，不然看拉到一半沒有
+    const collapse = vel > 0.35 ? true : vel < -0.35 ? false : bodyH < BODY_H / 2;
+    setCollapsed(collapse);
+  };
+  hd.addEventListener('pointerup', end);
+  hd.addEventListener('pointercancel', end);
 })();
-// 面板高度變了 → 照片區跟著變（照片永遠在面板上面、完整看得到）
-const sheetRO = new ResizeObserver(() => { updateSheetH(); schedulePreview(); });
+// 儲存列等高度變了 → 重算照片區
+const sheetRO = new ResizeObserver(() => { updateSheetH(); });
 sheetRO.observe($('#sheet'));
 // iPhone 鍵盤跳出來時，面板跟著往上移，不會被鍵盤蓋住
 if (window.visualViewport) {
@@ -1115,6 +1155,7 @@ $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
 $('#cancelReady').addEventListener('click', () => { state.pending = null; render(); });
 buildControls();
+setBodyH(BODY_H, false);
 render();
 
 // 給自動測試用（不會連到任何地方）
