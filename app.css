@@ -124,13 +124,13 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .stk.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
 
 /* 套用 */
-.panel[data-panel=apply] .lbl{padding-top:16px}
+.panel[data-panel=apply] > .desc{margin-top:16px}
 .desc{margin:8px 0 14px;color:var(--s400);font-size:14px;line-height:1.55}
 .applybtns{display:flex;gap:10px}
 .applybtns .primary{flex:1}
 .outline.wide{flex:1}
 .applybtns .outline{min-height:44px;font-size:15px}
-.pullsec{margin-top:22px;padding-top:4px;border-top:1px solid var(--s900)}
+.pullsec{margin-top:20px;padding-top:6px;border-top:1px solid var(--s900)}
 .pullthumbs{display:flex;gap:10px;flex-wrap:wrap;padding:0 0 14px}
 .pth{position:relative;width:52px;height:52px;border:0;border-radius:10px;padding:0;background:var(--s900);overflow:visible}
 .pth canvas{display:block;width:52px;height:52px;border-radius:10px}

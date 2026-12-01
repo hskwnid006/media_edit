@@ -626,7 +626,6 @@ function renderInner() {
   const others = state.items.filter(it => it !== cur && !it.error).length;
   const hasSt = !!(cur && cur.stickers.length);
   const hasTx = !!(cur && (cur.t.text || '').trim());
-  $('#applyLbl').textContent = others ? `Apply to ${others} other${others > 1 ? 's' : ''}` : 'Apply to others';
   const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
   $('#applyDesc').textContent = !others ? '只有一張照片。多選幾張之後，可以把這張的設定複製過去。'
     : !what ? '這張還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他張。'
