@@ -2,7 +2,9 @@
 // 浮水印 App：照片全部在瀏覽器裡處理（畫布 canvas），不會上傳到任何地方。
 
 const MAX_FILES = 5;
-const MAX_PIXELS = 16000000;   // iPhone Safari 一張畫布最多約 1677 萬像素，超過的照片會等比例縮小一點
+const MAX_PIXELS = 16000000;   // iPhone Safari 一張畫布最多約 1677 萬像素（只有 PNG 會受這個限制；JPEG 用分段處理，保持原尺寸）
+let STRIP = 4000000;           // 分段處理時，每一段最多幾個像素（測試時可以改小）
+const JPEG_QUALITY = 95;       // 高品質、不縮小色彩（4:4:4），肉眼看不出跟原圖的差別
 const PREVIEW_MAX = 1400;      // 預覽圖最長邊
 const SETTINGS_KEY = 'watermark_settings_v1';
 const DEFAULTS = { text: '', size: 5, color: '#ffffff', opacity: 80, pos: 'br', shadow: true };
@@ -54,32 +56,67 @@ function luminance(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 }
 
-function drawWatermark(ctx, W, H, s) {
+// 算出字的大小和位置（字太長就自動縮小，不會超出畫面）
+function wmLayout(ctx, W, H, s) {
   const text = (s.text || '').trim();
-  if (!text) return;
+  if (!text) return null;
   const base = Math.min(W, H);
   const margin = base * 0.04;
   let px = base * s.size / 100;
-  ctx.save();
   ctx.font = wmFont(px);
   let tw = ctx.measureText(text).width;
   const maxW = W - margin * 2;
-  if (tw > maxW) { px *= maxW / tw; ctx.font = wmFont(px); tw = ctx.measureText(text).width; }   // 字太長就自動縮小，不會超出畫面
+  if (tw > maxW) { px *= maxW / tw; ctx.font = wmFont(px); tw = ctx.measureText(text).width; }
   const row = s.pos[0], col = s.pos[1];
-  ctx.textAlign = col === 'l' ? 'left' : col === 'c' ? 'center' : 'right';
-  ctx.textBaseline = 'middle';
+  const align = col === 'l' ? 'left' : col === 'c' ? 'center' : 'right';
   const x = col === 'l' ? margin : col === 'c' ? W / 2 : W - margin;
   const y = row === 't' ? margin + px * 0.6 : row === 'm' ? H / 2 : H - margin - px * 0.6;
+  const left = align === 'left' ? x : align === 'center' ? x - tw / 2 : x - tw;
+  return { text, px, tw, x, y, align, left };
+}
+
+function drawWatermark(ctx, W, H, s) {
+  ctx.save();
+  const L = wmLayout(ctx, W, H, s);
+  if (!L) { ctx.restore(); return; }
+  ctx.textAlign = L.align;
+  ctx.textBaseline = 'middle';
   ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity / 100));
   if (s.shadow) {
     ctx.shadowColor = luminance(s.color) > 0.5 ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.6)';
-    ctx.shadowBlur = px * 0.18;
-    ctx.shadowOffsetY = px * 0.04;
+    ctx.shadowBlur = L.px * 0.18;
+    ctx.shadowOffsetY = L.px * 0.04;
   }
   ctx.fillStyle = s.color;
-  ctx.fillText(text, x, y);
+  ctx.fillText(L.text, L.x, L.y);
   ctx.restore();
 }
+
+// 原尺寸照片是一段一段處理的，所以先把「字」單獨畫在一小塊透明圖層上，每一段再把圖層疊上去（跟直接畫在照片上結果一樣）
+function watermarkLayer(W, H, s, colorSpace) {
+  const probe = makeCanvas(1, 1, colorSpace).getContext('2d');
+  const L = wmLayout(probe, W, H, s);
+  if (!L) return null;
+  const pad = Math.ceil(L.px * 0.7) + 8;   // 留給陰影的空間
+  const left = Math.max(0, Math.floor(L.left - pad)), right = Math.min(W, Math.ceil(L.left + L.tw + pad));
+  const top = Math.max(0, Math.floor(L.y - L.px * 0.8 - pad)), bottom = Math.min(H, Math.ceil(L.y + L.px * 0.8 + pad));
+  if (right <= left || bottom <= top) return null;
+  const c = makeCanvas(right - left, bottom - top, colorSpace);
+  const ctx = c.getContext('2d', { colorSpace });
+  ctx.translate(-left, -top);
+  drawWatermark(ctx, W, H, s);
+  return { canvas: c, left, top };
+}
+
+/* ---------- 色彩：iPhone 照片是 Display P3（比一般網頁更鮮豔的色彩範圍），要用同樣的色彩空間處理，舞台燈光的顏色才不會變淡 ---------- */
+const P3_OK = (() => {
+  try {
+    const ctx = document.createElement('canvas').getContext('2d', { colorSpace: 'display-p3' });
+    return !!ctx && ctx.getContextAttributes && ctx.getContextAttributes().colorSpace === 'display-p3';
+  } catch (e) { return false; }
+})();
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function ctx2d(c, colorSpace = P3_OK ? 'display-p3' : 'srgb', extra = {}) { return c.getContext('2d', Object.assign({ colorSpace }, extra)); }
 
 /* ---------- 讀照片 ---------- */
 function decodeImage(file) {
@@ -111,7 +148,7 @@ async function addFiles(fileList) {
       const k = Math.min(1, PREVIEW_MAX / Math.max(item.w, item.h));
       const pc = document.createElement('canvas');
       pc.width = Math.max(1, Math.round(item.w * k)); pc.height = Math.max(1, Math.round(item.h * k));
-      pc.getContext('2d').drawImage(d.img, 0, 0, pc.width, pc.height);
+      ctx2d(pc).drawImage(d.img, 0, 0, pc.width, pc.height);
       releaseImage(d);
       item.prev = pc;
     } catch (e) { item.error = e.message; }
@@ -127,7 +164,7 @@ function makeThumb(item) {
   const c = document.createElement('canvas');
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
-  const ctx = c.getContext('2d');
+  const ctx = ctx2d(c);
   ctx.fillStyle = '#e3e8f0'; ctx.fillRect(0, 0, c.width, c.height);
   if (item.prev) {
     const p = item.prev, s = Math.min(p.width, p.height);
@@ -156,28 +193,61 @@ function clearAll() {
   if (state.pendingReload) location.reload();
 }
 
-/* ---------- 做出最後的檔案 ---------- */
-async function renderFull(item) {
+/* ---------- 做出最後的檔案 ----------
+   JPEG（還有 HEIC 等）：保持原尺寸。照片一段一段畫到小畫布上、疊上浮水印，再交給 vendor/jpeg-encoder.js 一段一段壓成 JPEG，
+   所以再大的照片都不用縮小。品質 95、色彩不縮減（4:4:4），原本的 Display P3 色彩描述檔和拍攝日期也會放回去。
+   PNG（例如截圖）：照舊輸出 PNG。 */
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+async function renderFull(item, onProgress) {
+  const png = item.file.type === 'image/png';
+  return png ? renderPng(item) : renderJpeg(item, onProgress);
+}
+
+async function renderJpeg(item, onProgress) {
+  const meta = await readMeta(item.file);
+  const colorSpace = meta.p3 && P3_OK ? 'display-p3' : 'srgb';
+  const d = await decodeImage(item.file);
+  try {
+    const W = d.img.naturalWidth, H = d.img.naturalHeight;
+    const layer = watermarkLayer(W, H, S, colorSpace);
+    const stripH = Math.max(8, Math.min(H, Math.floor(STRIP / W / 8) * 8));
+    const c = makeCanvas(W, stripH);
+    const ctx = ctx2d(c, colorSpace, { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    const enc = createJpegEncoder(W, H, JPEG_QUALITY, [meta.exif, ...(colorSpace === 'display-p3' ? meta.icc : [])]);
+    for (let y = 0; y < H; y += stripH) {
+      const h = Math.min(stripH, H - y);
+      ctx.clearRect(0, 0, W, stripH);
+      ctx.drawImage(d.img, 0, y, W, h, 0, 0, W, h);
+      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) ctx.drawImage(layer.canvas, layer.left, layer.top - y);
+      enc.addRows(ctx.getImageData(0, 0, W, h, { colorSpace }).data, h);
+      if (onProgress) onProgress((y + h) / H);
+      await tick();
+    }
+    freeCanvas(c);
+    if (layer) freeCanvas(layer.canvas);
+    const baseName = item.name.replace(/\.[^.]+$/, '') || 'photo';
+    return new File([enc.finish()], `${baseName}_wm.jpg`, { type: 'image/jpeg', lastModified: item.file.lastModified || Date.now() });
+  } finally {
+    releaseImage(d);
+  }
+}
+
+async function renderPng(item) {
   const d = await decodeImage(item.file);
   const w = d.img.naturalWidth, h = d.img.naturalHeight;
   const k = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.floor(w * k)); c.height = Math.max(1, Math.floor(h * k));
+  const c = makeCanvas(Math.max(1, Math.floor(w * k)), Math.max(1, Math.floor(h * k)));
   const ctx = c.getContext('2d');
   ctx.drawImage(d.img, 0, 0, c.width, c.height);
   releaseImage(d);
   drawWatermark(ctx, c.width, c.height, S);
-  const png = item.file.type === 'image/png';
-  const type = png ? 'image/png' : 'image/jpeg';
-  let blob = await new Promise(r => c.toBlob(r, type, 0.92));
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   freeCanvas(c);
   if (!blob) throw new Error('照片太大，手機記憶體不夠');
-  if (!png) {
-    // 把原本照片的拍攝日期等資料（EXIF）放回去，存回相簿時才會排在原本的日期；地點和小縮圖會拿掉
-    try { const exif = await readExif(item.file); if (exif) blob = await insertExif(blob, exif); } catch (e) {}
-  }
   const baseName = item.name.replace(/\.[^.]+$/, '') || 'photo';
-  return new File([blob], `${baseName}_wm.${png ? 'png' : 'jpg'}`, { type, lastModified: item.file.lastModified || Date.now() });
+  return new File([blob], `${baseName}_wm.png`, { type: 'image/png', lastModified: item.file.lastModified || Date.now() });
 }
 
 async function processAll() {
@@ -189,21 +259,21 @@ async function processAll() {
   const out = [];
   let failed = 0;
   for (let i = 0; i < items.length; i++) {
-    setProgress(i, items.length);
-    try { out.push(await renderFull(items[i])); }
+    setProgress(i, items.length, 0);
+    await tick();
+    try { out.push(await renderFull(items[i], f => setProgress(i, items.length, f))); }
     catch (e) { failed++; console.warn(e); }
-    await new Promise(r => setTimeout(r, 0));   // 讓畫面有機會更新進度
   }
-  setProgress(items.length, items.length);
+  setProgress(items.length, items.length, 0);
   state.busy = false;
   state.results = out.length ? out : null;
   render();
   if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
 }
 
-function setProgress(done, total) {
+function setProgress(done, total, frac) {
   $('#prog').hidden = false;
-  $('#progFill').style.width = `${Math.round(done / total * 100)}%`;
+  $('#progFill').style.width = `${Math.round((done + frac) / total * 100)}%`;
   $('#go').textContent = `處理中 ${Math.min(done + 1, total)}／${total}`;
 }
 
@@ -231,25 +301,46 @@ async function saveResults() {
 }
 
 /* ---------- EXIF：保留拍攝日期，拿掉 GPS 地點與內嵌小縮圖，方向設回正向 ---------- */
-async function readExif(file) {
-  const buf = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
-  if (buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
-  let p = 2;
-  while (p + 4 <= buf.length) {
-    if (buf[p] !== 0xFF) return null;
-    const m = buf[p + 1];
-    if (m === 0xFF) { p++; continue; }
-    if (m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { p += 2; continue; }
-    if (m === 0xDA || m === 0xD9) return null;
-    const len = (buf[p + 2] << 8) | buf[p + 3];
-    if (m === 0xE1 && len > 16 && p + 2 + len <= buf.length &&
-        buf[p + 4] === 0x45 && buf[p + 5] === 0x78 && buf[p + 6] === 0x69 && buf[p + 7] === 0x66 && buf[p + 8] === 0 && buf[p + 9] === 0) {
-      return cleanExif(buf.slice(p, p + 2 + len));
+// 讀原本 JPEG 開頭的資料：EXIF（拍攝日期等）和 ICC 色彩描述檔（iPhone 是 Display P3）
+async function readMeta(file) {
+  const meta = { exif: null, icc: [], p3: false };
+  try {
+    const buf = new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer());
+    if (buf[0] !== 0xFF || buf[1] !== 0xD8) {
+      // 不是 JPEG（例如 HEIC）：iPhone 拍的一律是 P3，但沒有描述檔可以放回去，所以用一般色彩處理
+      return meta;
     }
-    p += 2 + len;
-  }
-  return null;
+    let p = 2;
+    while (p + 4 <= buf.length) {
+      if (buf[p] !== 0xFF) break;
+      const m = buf[p + 1];
+      if (m === 0xFF) { p++; continue; }
+      if (m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { p += 2; continue; }
+      if (m === 0xDA || m === 0xD9) break;
+      const len = (buf[p + 2] << 8) | buf[p + 3];
+      if (p + 2 + len > buf.length) break;
+      const tag = String.fromCharCode(...buf.subarray(p + 4, p + 4 + Math.min(12, len - 2)));
+      if (m === 0xE1 && !meta.exif && tag.startsWith('Exif\0\0') && len > 16) meta.exif = cleanExif(buf.slice(p, p + 2 + len));
+      if (m === 0xE2 && tag === 'ICC_PROFILE\0') meta.icc.push(buf.slice(p, p + 2 + len));
+      p += 2 + len;
+    }
+    if (meta.icc.length) meta.p3 = isP3Profile(meta.icc);
+  } catch (e) {}
+  return meta;
 }
+
+function isP3Profile(segs) {
+  const bytes = [];
+  for (const s of segs) for (let i = 18; i < s.length; i++) bytes.push(s[i]);   // 跳過標記和 "ICC_PROFILE\0" + 序號
+  const ascii = String.fromCharCode(...bytes.map(b => (b >= 32 && b < 127 ? b : 32)));
+  let utf16 = '';
+  for (let i = 0; i + 1 < bytes.length; i += 2) utf16 += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
+  let utf16b = '';
+  for (let i = 1; i + 1 < bytes.length; i += 2) utf16b += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
+  return /Display P3/i.test(ascii + ' ' + utf16 + ' ' + utf16b);
+}
+
+async function readExif(file) { return (await readMeta(file)).exif; }
 
 function cleanExif(seg) {
   const t = 10;   // TIFF 開頭的位置（FFE1 + 長度 + "Exif\0\0"）
@@ -292,14 +383,6 @@ function cleanExif(seg) {
   }
   s32(ifd0 + 2 + n * 12, 0);
   return seg;
-}
-
-async function insertExif(blob, seg) {
-  const b = new Uint8Array(await blob.arrayBuffer());
-  if (b[0] !== 0xFF || b[1] !== 0xD8) return blob;
-  let p = 2;
-  if (b[2] === 0xFF && b[3] === 0xE0) p = 4 + ((b[4] << 8) | b[5]);   // 拿掉畫布加的 JFIF，EXIF 要緊接在開頭
-  return new Blob([b.subarray(0, 2), seg, b.subarray(p)], { type: 'image/jpeg' });
 }
 
 /* ---------- 畫面 ---------- */
@@ -362,14 +445,14 @@ function renderPreview() {
   const c = $('#preview');
   if (!it || !it.prev) {
     c.width = 300; c.height = 200;
-    const ctx = c.getContext('2d');
+    const ctx = ctx2d(c);
     ctx.fillStyle = '#e6eaf1'; ctx.fillRect(0, 0, 300, 200);
     ctx.fillStyle = '#6b7487'; ctx.font = wmFont(15); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(it && it.error ? it.error : '', 150, 100);
     return;
   }
   if (c.width !== it.prev.width || c.height !== it.prev.height) { c.width = it.prev.width; c.height = it.prev.height; }
-  const ctx = c.getContext('2d');
+  const ctx = ctx2d(c);
   ctx.drawImage(it.prev, 0, 0);
   drawWatermark(ctx, c.width, c.height, S);
 }
@@ -442,7 +525,7 @@ buildControls();
 render();
 
 // 給自動測試用（不會連到任何地方）
-window.__wm = { addFiles, processAll, state, get settings() { return S; }, drawWatermark, readExif };
+window.__wm = { addFiles, processAll, state, get settings() { return S; }, drawWatermark, readExif, readMeta, P3_OK, setStripPixels: n => { STRIP = n; } };
 
 /* ---------- 離線與自動更新 ---------- */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});

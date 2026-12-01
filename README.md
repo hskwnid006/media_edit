@@ -8,6 +8,11 @@
 - 沒有任何分析或追蹤程式；所有程式都放在這個 repo 裡，不從其他網站（CDN）載入。網頁用 Content-Security-Policy 擋掉所有對外連線。
 - 存回相簿時會保留原本的拍攝日期，但會拿掉 GPS 地點和內嵌的小縮圖。
 
+## 畫質
+
+- 照片**保持原尺寸**（再大都不縮小）：照片一段一段處理，再用 `vendor/jpeg-encoder.js` 壓成 JPEG（品質 95、色彩不縮減 4:4:4）。
+- iPhone 照片的 Display P3 廣色域會保留（舞台燈光等鮮豔顏色不會變淡）。
+
 ## 使用方式
 
 1. 用 iPhone 的 Safari 打開網址，按「分享」→「加入主畫面」。
@@ -20,6 +25,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `index.html`、`app.css`、`app.js` | 整個 App |
+| `vendor/jpeg-encoder.js` | 分段壓縮 JPEG 的程式（Adobe／jpeg-js 的 BSD 授權版本改寫） |
 | `sw.js` | 離線用：第一次打開時把 App 存起來，飛航模式也能開 |
 | `manifest.json`、`app-icon-*.png` | 加到主畫面時的名稱和圖示 |
 | `version.json` | 目前的版本號；網站發現新版會自動重新載入 |
