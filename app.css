@@ -46,12 +46,12 @@ main{max-width:640px;margin:0 auto;padding:4px var(--gut) calc(130px + env(safe-
 .tools .hint{flex:1;min-width:0;font-size:12.5px;color:var(--mut);line-height:1.35}
 
 /* 縮圖列 */
-.thumbs{display:flex;gap:10px;padding:14px 8px 6px;margin:0 -8px;overflow-x:auto;scrollbar-width:none}
+.thumbs{display:flex;gap:12px;padding:14px 10px 6px;margin:0 -10px;overflow-x:auto;scrollbar-width:none}
 .thumbs::-webkit-scrollbar{display:none}
 .th{position:relative;flex:0 0 auto;width:62px;height:62px;padding:0;border:0;border-radius:10px;background:var(--surface2)}
 .th canvas{display:block;width:62px;height:62px;border-radius:10px}
-.th.on::after{content:"";position:absolute;inset:-3px;border:2.5px solid var(--acc-t);border-radius:13px;pointer-events:none}
-.th .x{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:12px;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
+.th.on::after{content:"";position:absolute;inset:-3px;z-index:1;border:2.5px solid var(--acc-t);border-radius:13px;pointer-events:none}
+.th .x{position:absolute;z-index:2;top:-9px;right:-9px;width:26px;height:26px;border-radius:13px;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;border:3px solid var(--bg);box-sizing:border-box}
 .th .x .ic{width:12px;height:12px;stroke-width:2.4}
 .th.err canvas{opacity:.35}
 .th.add{background:var(--soft);color:var(--acc-t);display:flex;align-items:center;justify-content:center}
