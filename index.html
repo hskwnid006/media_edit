@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261201-222244">
+<meta name="app-version" content="20261201-223621">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -88,7 +88,14 @@
 <div class="bar" id="bar" hidden>
   <p class="note" id="note"></p>
   <div class="prog" id="prog" hidden><i id="progFill"></i></div>
-  <button class="primary" id="go">加上浮水印</button>
+  <div class="btns" id="btns">
+    <button class="primary" id="saveOne">儲存這張</button>
+    <button class="primary" id="saveAll">儲存全部</button>
+  </div>
+  <div class="btns" id="readyBtns" hidden>
+    <button class="sec2" id="cancelReady">取消</button>
+    <button class="primary" id="go">存到相簿</button>
+  </div>
 </div>
 
 <input type="file" id="file" class="vh" accept="image/*" multiple>

@@ -38,11 +38,12 @@ const IC = {
 
 let S = loadSettings();   // 上次用的樣式（字型、大小、顏色…）：新加進來的照片沿用這些，但**沒有文字**；只有「套用到其他張」才會把文字帶過去
 const state = {
-  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), t(這張的文字設定), stickers: [], error }
+  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), t(這張的文字設定), stickers: [], result(做好的檔案，這張一改就清掉), error }
   cur: 0,         // 正在預覽第幾張
   sel: null,      // 照片上選中的東西：{ type: 'text' } 或 { type: 'sticker', id }
   busy: false,    // 正在加浮水印
-  results: null,  // 做好的檔案（File[]），內容一改就清掉
+  results: null,  // （測試用）processAll 做好的檔案
+  pending: null,  // 做好、等著按「存到相簿」的照片（item[]）
   pendingReload: false,
 };
 let nextId = 1;
@@ -304,7 +305,7 @@ async function addFiles(fileList) {
   }
   const firstNew = state.items.length;
   for (const file of files) {
-    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], error: null };
+    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], result: null, error: null };
     try {
       const d = await decodeImage(file);
       item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
@@ -319,7 +320,7 @@ async function addFiles(fileList) {
   }
   state.cur = Math.min(firstNew, state.items.length - 1);
   state.sel = null;
-  invalidate();
+  resetPending();
   render();
 }
 
@@ -385,14 +386,14 @@ function removeItem(id) {
   if (state.cur >= state.items.length) state.cur = Math.max(0, state.items.length - 1);
   else if (state.cur > i) state.cur--;
   state.sel = null;
-  invalidate();
+  resetPending();
   render();
 }
 
 function clearAll() {
   for (const it of state.items) freeItem(it);
   state.items = []; state.cur = 0; state.sel = null;
-  invalidate();
+  resetPending();
   render();
   if (state.pendingReload) location.reload();
 }
@@ -461,26 +462,50 @@ async function renderPng(item) {
 
 const hasContent = it => !!(it.t.text || '').trim() || it.stickers.length > 0;
 
+// 把還沒做好的照片做出來（做好的存在 it.result，沒再修改就不用重做）
+async function renderItems(items, force) {
+  const todo = force ? items : items.filter(it => !it.result);
+  if (!todo.length) return;
+  state.busy = true;
+  state.sel = null;
+  render();
+  let failed = 0;
+  for (let i = 0; i < todo.length; i++) {
+    setProgress(i, todo.length, 0);
+    await tick();
+    try { todo[i].result = await renderFull(todo[i], f => setProgress(i, todo.length, f)); }
+    catch (e) { failed++; todo[i].result = null; console.warn(e); }
+  }
+  setProgress(todo.length, todo.length, 0);
+  state.busy = false;
+  if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
+}
+
+// （測試用）全部重做一次
 async function processAll() {
   if (state.busy) return;
   const items = state.items.filter(it => !it.error);
   if (!items.length) return;
-  state.busy = true;
-  state.sel = null;
+  await renderItems(items, true);
+  state.results = items.map(it => it.result).filter(Boolean);
   render();
-  const out = [];
-  let failed = 0;
-  for (let i = 0; i < items.length; i++) {
-    setProgress(i, items.length, 0);
-    await tick();
-    try { out.push(await renderFull(items[i], f => setProgress(i, items.length, f))); }
-    catch (e) { failed++; console.warn(e); }
-  }
-  setProgress(items.length, items.length, 0);
-  state.busy = false;
-  state.results = out.length ? out : null;
+}
+
+// 儲存：'one' 目前這張、'all' 全部有加文字或圖片的
+function saveTargets(which) {
+  const cur = state.items[state.cur];
+  return which === 'one' ? [cur].filter(it => it && !it.error && hasContent(it)) : state.items.filter(it => !it.error && hasContent(it));
+}
+async function save(which) {
+  if (state.busy) return;
+  const items = saveTargets(which);
+  if (!items.length) return;
+  // 都做好了：直接跳出分享選單（iPhone 規定要在按下按鈕的當下叫出來）
+  if (items.every(it => it.result)) { await shareFiles(items.map(it => it.result)); return; }
+  await renderItems(items, false);
+  const ready = items.filter(it => it.result);
+  state.pending = ready.length ? ready : null;
   render();
-  if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
 }
 
 function setProgress(done, total, frac) {
@@ -489,14 +514,14 @@ function setProgress(done, total, frac) {
   $('#go').textContent = `處理中 ${Math.min(done + 1, total)}／${total}`;
 }
 
-async function saveResults() {
-  const files = state.results;
+async function shareFiles(files) {
   if (!files || !files.length) return;
   // 只放檔案、不要加文字，iPhone 的分享選單才會出現「儲存影像」
   if (navigator.canShare && navigator.canShare({ files })) {
     try {
       await navigator.share({ files });
       toast('完成');
+      state.pending = null; render();
     } catch (e) {
       if (e.name !== 'AbortError') toast('沒有存成功，請再按一次');
     }
@@ -510,10 +535,17 @@ async function saveResults() {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
   toast(`已下載 ${files.length} 個檔案`);
+  state.pending = null; render();
 }
 
 /* ---------- 畫面 ---------- */
-function invalidate() { state.results = null; }
+// 目前這張改過了：它做好的檔案作廢
+function invalidate() {
+  const it = state.items[state.cur];
+  if (it) it.result = null;
+  resetPending();
+}
+function resetPending() { state.results = null; state.pending = null; }
 
 function render() {
   const has = state.items.length > 0;
@@ -521,6 +553,7 @@ function render() {
   $('#work').hidden = !has;
   $('#bar').hidden = !has;
   $('#clear').hidden = !has || state.busy;
+  document.body.classList.toggle('working', has);
   const okItems = state.items.filter(it => !it.error);
   $('#sub').textContent = has ? `已選 ${state.items.length}／${MAX_FILES} 張，只在這支手機處理` : '只在這支手機處理，不會上傳';
   if (!has) return;
@@ -536,19 +569,31 @@ function render() {
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
   $('#stickHint').textContent = selSticker ? `再點一下換形狀（現在：${SHAPE_NAMES[(cur.stickers.find(x => x.id === state.sel.id) || {}).shape || 'rect']}）` : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
+  document.body.classList.toggle('busy', state.busy);
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
-  if (state.busy) { go.disabled = true; return; }
-  if (state.results) {
+  const ready = !!state.pending;
+  $('#btns').hidden = state.busy || ready;
+  $('#readyBtns').hidden = !(state.busy || ready);
+  $('#cancelReady').hidden = state.busy;
+  if (state.busy) { go.disabled = true; note.textContent = '處理中，請稍等（照片保持原尺寸，大張的要幾秒）'; return; }
+  if (ready) {
+    const n = state.pending.length;
     go.disabled = false;
-    go.innerHTML = `${IC.save}<span>存到相簿（${state.results.length} 張）</span>`;
-    note.textContent = `做好了。按下去後，在選單裡選「儲存${state.results.length > 1 ? ` ${state.results.length} 張` : ''}影像」`;
-  } else {
-    const any = okItems.some(hasContent);
-    go.disabled = !any;
-    go.textContent = okItems.length > 1 ? `加上浮水印（${okItems.length} 張）` : '加上浮水印';
-    note.textContent = any ? '' : '先在下面輸入文字，或在照片上加圖片';
+    go.innerHTML = `${IC.save}<span>存到相簿（${n} 張）</span>`;
+    note.textContent = `做好了。按下去後，在選單裡選「儲存${n > 1 ? ` ${n} 張` : ''}影像」`;
+    return;
   }
+  const curOk = !!(cur && !cur.error && hasContent(cur));
+  const allN = okItems.filter(hasContent).length;
+  const one = $('#saveOne'), all = $('#saveAll');
+  one.disabled = !curOk;
+  all.hidden = okItems.length <= 1;
+  all.disabled = !allN;
+  one.innerHTML = `${IC.save}<span>儲存這張</span>`;
+  all.textContent = `儲存全部（${allN} 張）`;
+  one.classList.toggle('alt', okItems.length > 1);
+  note.textContent = !allN ? '先在下面輸入文字，或在照片上加圖片' : !curOk ? '這張還沒有文字或圖片' : '';
 }
 
 function renderThumbs() {
@@ -560,7 +605,7 @@ function renderThumbs() {
     b.setAttribute('aria-label', `第 ${i + 1} 張`);
     b.appendChild(it.thumb);
     b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; render(); } });
-    if (state.results && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge">${IC.check}</span>`);
+    if (it.result && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge" title="已做好">${IC.check}</span>`);
     if (!state.busy) {
       const x = document.createElement('span');
       x.className = 'x'; x.innerHTML = IC.x; x.setAttribute('role', 'button'); x.setAttribute('aria-label', '移除');
@@ -674,7 +719,8 @@ function snapRot(a) {
 }
 
 function changed() {
-  if (state.results) { invalidate(); render(); }
+  const it = state.items[state.cur];
+  if (it && (it.result || state.pending)) { invalidate(); render(); }
   if (gesture) gesture.changed = true;
   schedulePreview();
 }
@@ -835,6 +881,7 @@ function applyToOthers(withStickers) {
   for (const it of state.items) {
     if (it === src || it.error) continue;
     it.t = Object.assign({}, src.t);
+    it.result = null;
     if (withStickers) {
       // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
       const short = Math.min(it.w, it.h) || 1;
@@ -843,7 +890,7 @@ function applyToOthers(withStickers) {
     n++;
   }
   closeSheet();
-  invalidate();
+  resetPending();
   render();
   toast(`已套用到其他 ${n} 張，每張還是可以各自調整`);
 }
@@ -929,13 +976,16 @@ $('#sheetAll').addEventListener('click', () => applyToOthers(true));
 $('#sheetText').addEventListener('click', () => applyToOthers(false));
 $('#sheetCancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-$('#go').addEventListener('click', () => { if (state.results) saveResults(); else processAll(); });
+$('#saveOne').addEventListener('click', () => save('one'));
+$('#saveAll').addEventListener('click', () => save('all'));
+$('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
+$('#cancelReady').addEventListener('click', () => { state.pending = null; render(); });
 buildControls();
 render();
 
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
-  addFiles, addStickers, processAll, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
+  addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
   setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, reloadControls: () => loadControls(), cycleShape,
 };
 
