@@ -1,16 +1,33 @@
 'use strict';
-// 浮水印 App：照片全部在瀏覽器裡處理（畫布 canvas），不會上傳到任何地方。
+// 媒體編輯 App：照片全部在瀏覽器裡處理（畫布 canvas），不會上傳到任何地方。
+// 檔案：vendor/jpeg-encoder.js（分段壓 JPEG）、meta.js（EXIF／色彩描述檔）、這個檔（畫面與編輯）。
 
 const MAX_FILES = 5;
 const MAX_PIXELS = 16000000;   // iPhone Safari 一張畫布最多約 1677 萬像素（只有 PNG 會受這個限制；JPEG 用分段處理，保持原尺寸）
 let STRIP = 4000000;           // 分段處理時，每一段最多幾個像素（測試時可以改小）
 const JPEG_QUALITY = 95;       // 高品質、不縮小色彩（4:4:4），肉眼看不出跟原圖的差別
 const PREVIEW_MAX = 1400;      // 預覽圖最長邊
+const STICKER_MAX = 4000;      // 加上去的圖片最長邊（太大的先縮到這個大小）
 const SETTINGS_KEY = 'watermark_settings_v1';
-const DEFAULTS = { text: '', size: 5, color: '#ffffff', opacity: 80, pos: 'br', shadow: true };
-const COLORS = ['#ffffff', '#000000', '#14469f', '#e53935', '#ffd60a'];
+const DEFAULTS = { text: '', style: 'bold', size: 5, color: '#ffffff', opacity: 80, pos: 'br', cx: 0.5, cy: 0.5, shadow: true };
+const COLORS = ['#ffffff', '#000000', '#ff5fa2', '#e53935', '#ffd60a', '#4d8dff'];
 const POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 const POS_NAMES = { tl: '左上', tc: '上方中間', tr: '右上', ml: '左邊中間', mc: '正中間', mr: '右邊中間', bl: '左下', bc: '下方中間', br: '右下' };
+
+// 文字樣式：都用 iPhone 內建的字型（不用下載，離線也能用）
+const SANS = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+const SERIF = '"Songti TC", "Hiragino Mincho ProN", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif';
+const STYLES = [
+  { id: 'bold', name: '粗黑', font: px => `700 ${px}px ${SANS}` },
+  { id: 'light', name: '細黑', font: px => `300 ${px}px ${SANS}` },
+  { id: 'serif', name: '明體', font: px => `600 ${px}px ${SERIF}` },
+  { id: 'outline', name: '描邊', font: px => `800 ${px}px ${SANS}` },
+  { id: 'tag', name: '標籤', font: px => `600 ${px}px ${SANS}` },
+  { id: 'neon', name: '霓虹', font: px => `600 ${px}px ${SANS}` },
+  { id: 'script', name: '手寫', font: px => `600 ${px}px "Snell Roundhand", "Savoye LET", "Bradley Hand", cursive, ${SANS}` },
+  { id: 'type', name: '打字機', font: px => `400 ${px}px "American Typewriter", "Courier New", Courier, monospace, ${SANS}` },
+];
+const styleOf = id => STYLES.find(s => s.id === id) || STYLES[0];
 
 const $ = s => document.querySelector(s);
 const IC = {
@@ -23,10 +40,11 @@ const IC = {
 
 let S = loadSettings();
 const state = {
-  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), error }
+  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), stickers: [], error }
   cur: 0,         // 正在預覽第幾張
+  sel: null,      // 照片上選中的東西：{ type: 'text' } 或 { type: 'sticker', id }
   busy: false,    // 正在加浮水印
-  results: null,  // 做好的檔案（File[]），設定一改就清掉
+  results: null,  // 做好的檔案（File[]），內容一改就清掉
   pendingReload: false,
 };
 let nextId = 1;
@@ -46,66 +64,15 @@ function toast(msg, ms = 2600) {
   toastTimer = setTimeout(() => t.classList.remove('on'), ms);
 }
 
-/* ---------- 畫浮水印（照片、預覽、之後的影片都用同一個公式） ----------
-   字的大小 = 短邊 × 大小%，所以不管照片解析度多少，看起來的比例都一樣。 */
-function wmFont(px) { return `600 ${px}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif`; }
-
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function luminance(hex) {
   const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
-
-// 算出字的大小和位置（字太長就自動縮小，不會超出畫面）
-function wmLayout(ctx, W, H, s) {
-  const text = (s.text || '').trim();
-  if (!text) return null;
-  const base = Math.min(W, H);
-  const margin = base * 0.04;
-  let px = base * s.size / 100;
-  ctx.font = wmFont(px);
-  let tw = ctx.measureText(text).width;
-  const maxW = W - margin * 2;
-  if (tw > maxW) { px *= maxW / tw; ctx.font = wmFont(px); tw = ctx.measureText(text).width; }
-  const row = s.pos[0], col = s.pos[1];
-  const align = col === 'l' ? 'left' : col === 'c' ? 'center' : 'right';
-  const x = col === 'l' ? margin : col === 'c' ? W / 2 : W - margin;
-  const y = row === 't' ? margin + px * 0.6 : row === 'm' ? H / 2 : H - margin - px * 0.6;
-  const left = align === 'left' ? x : align === 'center' ? x - tw / 2 : x - tw;
-  return { text, px, tw, x, y, align, left };
-}
-
-function drawWatermark(ctx, W, H, s) {
-  ctx.save();
-  const L = wmLayout(ctx, W, H, s);
-  if (!L) { ctx.restore(); return; }
-  ctx.textAlign = L.align;
-  ctx.textBaseline = 'middle';
-  ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity / 100));
-  if (s.shadow) {
-    ctx.shadowColor = luminance(s.color) > 0.5 ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.6)';
-    ctx.shadowBlur = L.px * 0.18;
-    ctx.shadowOffsetY = L.px * 0.04;
-  }
-  ctx.fillStyle = s.color;
-  ctx.fillText(L.text, L.x, L.y);
-  ctx.restore();
-}
-
-// 原尺寸照片是一段一段處理的，所以先把「字」單獨畫在一小塊透明圖層上，每一段再把圖層疊上去（跟直接畫在照片上結果一樣）
-function watermarkLayer(W, H, s, colorSpace) {
-  const probe = makeCanvas(1, 1, colorSpace).getContext('2d');
-  const L = wmLayout(probe, W, H, s);
-  if (!L) return null;
-  const pad = Math.ceil(L.px * 0.7) + 8;   // 留給陰影的空間
-  const left = Math.max(0, Math.floor(L.left - pad)), right = Math.min(W, Math.ceil(L.left + L.tw + pad));
-  const top = Math.max(0, Math.floor(L.y - L.px * 0.8 - pad)), bottom = Math.min(H, Math.ceil(L.y + L.px * 0.8 + pad));
-  if (right <= left || bottom <= top) return null;
-  const c = makeCanvas(right - left, bottom - top, colorSpace);
-  const ctx = c.getContext('2d', { colorSpace });
-  ctx.translate(-left, -top);
-  drawWatermark(ctx, W, H, s);
-  return { canvas: c, left, top };
+function mixWhite(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = c => Math.round(c + (255 - c) * k).toString(16).padStart(2, '0');
+  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
 }
 
 /* ---------- 色彩：iPhone 照片是 Display P3（比一般網頁更鮮豔的色彩範圍），要用同樣的色彩空間處理，舞台燈光的顏色才不會變淡 ---------- */
@@ -117,6 +84,143 @@ const P3_OK = (() => {
 })();
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function ctx2d(c, colorSpace = P3_OK ? 'display-p3' : 'srgb', extra = {}) { return c.getContext('2d', Object.assign({ colorSpace }, extra)); }
+function freeCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
+
+/* ---------- 文字浮水印 ----------
+   字的大小 = 短邊 × 大小%，所以不管照片解析度多少，看起來的比例都一樣（之後影片也用同一個公式）。
+   位置：九宮格（依每張照片自己算）或自己拖曳的位置（存成照片寬高的比例，所有照片共用）。 */
+function wmLayout(ctx, W, H, s) {
+  const text = (s.text || '').trim();
+  if (!text) return null;
+  const st = styleOf(s.style);
+  const base = Math.min(W, H);
+  const margin = base * 0.04;
+  let px = base * s.size / 100;
+  const padXk = st.id === 'tag' ? 0.5 : st.id === 'outline' ? 0.08 : st.id === 'neon' ? 0.1 : 0;
+  const padYk = st.id === 'tag' ? 0.3 : 0;
+  ctx.font = st.font(px);
+  let tw = ctx.measureText(text).width;
+  const maxW = W - margin * 2;
+  if (tw + 2 * padXk * px > maxW) {   // 字太長就自動縮小，不會超出畫面
+    px *= maxW / (tw + 2 * padXk * px);
+    ctx.font = st.font(px);
+    tw = ctx.measureText(text).width;
+  }
+  const boxW = tw + 2 * padXk * px, boxH = px * 1.2 + 2 * padYk * px;
+  let cx, cy;
+  if (s.pos === 'custom') { cx = s.cx * W; cy = s.cy * H; }
+  else {
+    const row = s.pos[0], col = s.pos[1];
+    cx = col === 'l' ? margin + boxW / 2 : col === 'c' ? W / 2 : W - margin - boxW / 2;
+    cy = row === 't' ? margin + boxH / 2 : row === 'm' ? H / 2 : H - margin - boxH / 2;
+  }
+  cx = clamp(cx, boxW / 2, W - boxW / 2);
+  cy = clamp(cy, boxH / 2, H - boxH / 2);
+  return { text, st, px, tw, boxW, boxH, cx, cy };
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// 把字畫在 (L.cx, L.cy)，不透明度在疊上照片時才套用
+function paintText(ctx, L, s) {
+  const { st, px, cx, cy, text } = L;
+  ctx.font = st.font(px);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const light = luminance(s.color) > 0.55;
+  const shadow = on => {
+    if (on && s.shadow) {
+      ctx.shadowColor = light ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.6)';
+      ctx.shadowBlur = px * 0.18; ctx.shadowOffsetY = px * 0.04;
+    } else { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+  };
+  if (st.id === 'tag') {
+    shadow(true);
+    ctx.fillStyle = s.color;
+    roundRectPath(ctx, cx - L.boxW / 2, cy - L.boxH / 2, L.boxW, L.boxH, px * 0.38);
+    ctx.fill();
+    shadow(false);
+    ctx.fillStyle = light ? '#111522' : '#ffffff';
+    ctx.fillText(text, cx, cy);
+  } else if (st.id === 'outline') {
+    shadow(true);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = px * 0.14;
+    ctx.strokeStyle = light ? '#111522' : '#ffffff';
+    ctx.strokeText(text, cx, cy);
+    shadow(false);
+    ctx.fillStyle = s.color;
+    ctx.fillText(text, cx, cy);
+  } else if (st.id === 'neon') {
+    ctx.fillStyle = s.color;
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = px * 0.5;
+    ctx.fillText(text, cx, cy);
+    ctx.fillText(text, cx, cy);
+    ctx.shadowBlur = px * 0.15;
+    ctx.fillStyle = mixWhite(s.color, 0.6);
+    ctx.fillText(text, cx, cy);
+  } else {
+    shadow(true);
+    ctx.fillStyle = s.color;
+    ctx.fillText(text, cx, cy);
+  }
+}
+
+// 把「字」單獨畫在一小塊透明圖層上（含陰影）。原尺寸照片是一段一段處理的，每一段再把圖層疊上去（跟直接畫在照片上結果一樣）
+function watermarkLayer(W, H, s, colorSpace) {
+  const probe = makeCanvas(1, 1).getContext('2d');
+  const L = wmLayout(probe, W, H, s);
+  if (!L) return null;
+  const pad = Math.ceil(L.px * 1.1) + 8;   // 留給陰影、霓虹光暈的空間
+  const left = Math.max(0, Math.floor(L.cx - L.boxW / 2 - pad)), right = Math.min(W, Math.ceil(L.cx + L.boxW / 2 + pad));
+  const top = Math.max(0, Math.floor(L.cy - L.boxH / 2 - pad)), bottom = Math.min(H, Math.ceil(L.cy + L.boxH / 2 + pad));
+  if (right <= left || bottom <= top) return null;
+  const c = makeCanvas(right - left, bottom - top);
+  const ctx = c.getContext('2d', { colorSpace });
+  ctx.translate(-left, -top);
+  paintText(ctx, L, s);
+  return { canvas: c, left, top, L };
+}
+
+function compositeLayer(ctx, layer, s, offsetY = 0) {
+  if (!layer) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(s.opacity / 100, 0, 1);
+  ctx.drawImage(layer.canvas, layer.left, layer.top - offsetY);
+  ctx.restore();
+}
+
+function drawWatermark(ctx, W, H, s) {
+  const attrs = ctx.getContextAttributes ? ctx.getContextAttributes() : {};
+  const layer = watermarkLayer(W, H, s, attrs.colorSpace || 'srgb');
+  compositeLayer(ctx, layer, s);
+  if (layer) freeCanvas(layer.canvas);
+}
+
+/* ---------- 加上去的圖片（梗圖）：每張照片各自的，位置／大小用照片寬高的比例存，所以預覽和原尺寸一樣 ---------- */
+function drawStickers(ctx, W, H, list) {
+  if (!list || !list.length) return;
+  for (const s of list) {
+    const dw = s.w * W, dh = dw * s.ar;
+    ctx.save();
+    ctx.translate(s.cx * W, s.cy * H);
+    ctx.rotate(s.rot);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(s.src, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+  }
+}
 
 /* ---------- 讀照片 ---------- */
 function decodeImage(file) {
@@ -129,10 +233,10 @@ function decodeImage(file) {
   });
 }
 function releaseImage(d) { URL.revokeObjectURL(d.url); d.img.src = ''; }
-function freeCanvas(c) { c.width = 0; c.height = 0; }
+const isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name);
 
 async function addFiles(fileList) {
-  let files = Array.from(fileList || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name));
+  let files = Array.from(fileList || []).filter(isImage);
   const room = MAX_FILES - state.items.length;
   if (!files.length) return;
   if (files.length > room) {
@@ -141,13 +245,12 @@ async function addFiles(fileList) {
   }
   const firstNew = state.items.length;
   for (const file of files) {
-    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, error: null };
+    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, stickers: [], error: null };
     try {
       const d = await decodeImage(file);
       item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
       const k = Math.min(1, PREVIEW_MAX / Math.max(item.w, item.h));
-      const pc = document.createElement('canvas');
-      pc.width = Math.max(1, Math.round(item.w * k)); pc.height = Math.max(1, Math.round(item.h * k));
+      const pc = makeCanvas(Math.max(1, Math.round(item.w * k)), Math.max(1, Math.round(item.h * k)));
       ctx2d(pc).drawImage(d.img, 0, 0, pc.width, pc.height);
       releaseImage(d);
       item.prev = pc;
@@ -156,16 +259,55 @@ async function addFiles(fileList) {
     state.items.push(item);
   }
   state.cur = Math.min(firstNew, state.items.length - 1);
+  state.sel = null;
+  invalidate();
+  render();
+}
+
+async function addStickers(fileList) {
+  const it = state.items[state.cur];
+  if (!it || !it.prev) return;
+  const files = Array.from(fileList || []).filter(isImage);
+  let n = 0;
+  for (const file of files) {
+    try {
+      const d = await decodeImage(file);
+      const w = d.img.naturalWidth, h = d.img.naturalHeight;
+      const k = Math.min(1, STICKER_MAX / Math.max(w, h));
+      const src = makeCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+      ctx2d(src).drawImage(d.img, 0, 0, src.width, src.height);
+      releaseImage(d);
+      const ar = src.height / src.width;
+      const photoAr = it.prev.height / it.prev.width;
+      let sw = 0.4;                                           // 一開始佔照片寬度 4 成
+      if (sw * ar / photoAr > 0.4) sw = 0.4 * photoAr / ar;   // 太高的圖片，高度最多佔 4 成
+      const st = { id: nextId++, src, ar, cx: 0.5 + n * 0.04, cy: 0.5 + n * 0.04, w: sw, rot: 0 };
+      it.stickers.push(st);
+      state.sel = { type: 'sticker', id: st.id };
+      n++;
+    } catch (e) { toast('這張圖片打不開'); }
+  }
+  if (n) { invalidate(); render(); toast('可以直接拖曳；兩指可以旋轉、放大縮小'); }
+}
+
+function removeSticker(id) {
+  const it = state.items[state.cur];
+  if (!it) return;
+  const i = it.stickers.findIndex(s => s.id === id);
+  if (i < 0) return;
+  freeCanvas(it.stickers[i].src);
+  it.stickers.splice(i, 1);
+  if (state.sel && state.sel.id === id) state.sel = null;
   invalidate();
   render();
 }
 
 function makeThumb(item) {
-  const c = document.createElement('canvas');
+  const c = makeCanvas(1, 1);
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
   const ctx = ctx2d(c);
-  ctx.fillStyle = '#e3e8f0'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#1d2640'; ctx.fillRect(0, 0, c.width, c.height);
   if (item.prev) {
     const p = item.prev, s = Math.min(p.width, p.height);
     ctx.drawImage(p, (p.width - s) / 2, (p.height - s) / 2, s, s, 0, 0, c.width, c.height);
@@ -173,64 +315,73 @@ function makeThumb(item) {
   return c;
 }
 
+function freeItem(it) {
+  freeCanvas(it.prev); freeCanvas(it.thumb);
+  for (const s of it.stickers) freeCanvas(s.src);
+}
+
 function removeItem(id) {
   const i = state.items.findIndex(it => it.id === id);
   if (i < 0) return;
   const [it] = state.items.splice(i, 1);
-  if (it.prev) freeCanvas(it.prev);
-  if (it.thumb) freeCanvas(it.thumb);
+  freeItem(it);
   if (state.cur >= state.items.length) state.cur = Math.max(0, state.items.length - 1);
   else if (state.cur > i) state.cur--;
+  state.sel = null;
   invalidate();
   render();
 }
 
 function clearAll() {
-  for (const it of state.items) { if (it.prev) freeCanvas(it.prev); if (it.thumb) freeCanvas(it.thumb); }
-  state.items = []; state.cur = 0;
+  for (const it of state.items) freeItem(it);
+  state.items = []; state.cur = 0; state.sel = null;
   invalidate();
   render();
   if (state.pendingReload) location.reload();
 }
 
 /* ---------- 做出最後的檔案 ----------
-   JPEG（還有 HEIC 等）：保持原尺寸。照片一段一段畫到小畫布上、疊上浮水印，再交給 vendor/jpeg-encoder.js 一段一段壓成 JPEG，
+   JPEG（還有 HEIC 等）：保持原尺寸。照片一段一段畫到小畫布上、疊上圖片和文字，再交給 vendor/jpeg-encoder.js 一段一段壓成 JPEG，
    所以再大的照片都不用縮小。品質 95、色彩不縮減（4:4:4），原本的 Display P3 色彩描述檔和拍攝日期也會放回去。
    PNG（例如截圖）：照舊輸出 PNG。 */
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 async function renderFull(item, onProgress) {
-  const png = item.file.type === 'image/png';
-  return png ? renderPng(item) : renderJpeg(item, onProgress);
+  return item.file.type === 'image/png' ? renderPng(item) : renderJpeg(item, onProgress);
 }
 
 async function renderJpeg(item, onProgress) {
   const meta = await readMeta(item.file);
   const colorSpace = meta.p3 && P3_OK ? 'display-p3' : 'srgb';
   const d = await decodeImage(item.file);
+  let layer = null, c = null;
   try {
     const W = d.img.naturalWidth, H = d.img.naturalHeight;
-    const layer = watermarkLayer(W, H, S, colorSpace);
+    layer = watermarkLayer(W, H, S, colorSpace);
     const stripH = Math.max(8, Math.min(H, Math.floor(STRIP / W / 8) * 8));
-    const c = makeCanvas(W, stripH);
+    c = makeCanvas(W, stripH);
     const ctx = ctx2d(c, colorSpace, { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
     const enc = createJpegEncoder(W, H, JPEG_QUALITY, [meta.exif, ...(colorSpace === 'display-p3' ? meta.icc : [])]);
     for (let y = 0; y < H; y += stripH) {
       const h = Math.min(stripH, H - y);
       ctx.clearRect(0, 0, W, stripH);
       ctx.drawImage(d.img, 0, y, W, h, 0, 0, W, h);
-      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) ctx.drawImage(layer.canvas, layer.left, layer.top - y);
+      if (item.stickers.length) {
+        ctx.save(); ctx.translate(0, -y);
+        drawStickers(ctx, W, H, item.stickers);
+        ctx.restore();
+      }
+      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) compositeLayer(ctx, layer, S, y);
       enc.addRows(ctx.getImageData(0, 0, W, h, { colorSpace }).data, h);
       if (onProgress) onProgress((y + h) / H);
       await tick();
     }
-    freeCanvas(c);
-    if (layer) freeCanvas(layer.canvas);
     const baseName = item.name.replace(/\.[^.]+$/, '') || 'photo';
     return new File([enc.finish()], `${baseName}_wm.jpg`, { type: 'image/jpeg', lastModified: item.file.lastModified || Date.now() });
   } finally {
     releaseImage(d);
+    freeCanvas(c);
+    if (layer) freeCanvas(layer.canvas);
   }
 }
 
@@ -242,6 +393,7 @@ async function renderPng(item) {
   const ctx = c.getContext('2d');
   ctx.drawImage(d.img, 0, 0, c.width, c.height);
   releaseImage(d);
+  drawStickers(ctx, c.width, c.height, item.stickers);
   drawWatermark(ctx, c.width, c.height, S);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   freeCanvas(c);
@@ -250,11 +402,14 @@ async function renderPng(item) {
   return new File([blob], `${baseName}_wm.png`, { type: 'image/png', lastModified: item.file.lastModified || Date.now() });
 }
 
+const hasContent = it => !!S.text.trim() || it.stickers.length > 0;
+
 async function processAll() {
   if (state.busy) return;
   const items = state.items.filter(it => !it.error);
   if (!items.length) return;
   state.busy = true;
+  state.sel = null;
   render();
   const out = [];
   let failed = 0;
@@ -300,91 +455,6 @@ async function saveResults() {
   toast(`已下載 ${files.length} 個檔案`);
 }
 
-/* ---------- EXIF：保留拍攝日期，拿掉 GPS 地點與內嵌小縮圖，方向設回正向 ---------- */
-// 讀原本 JPEG 開頭的資料：EXIF（拍攝日期等）和 ICC 色彩描述檔（iPhone 是 Display P3）
-async function readMeta(file) {
-  const meta = { exif: null, icc: [], p3: false };
-  try {
-    const buf = new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer());
-    if (buf[0] !== 0xFF || buf[1] !== 0xD8) {
-      // 不是 JPEG（例如 HEIC）：iPhone 拍的一律是 P3，但沒有描述檔可以放回去，所以用一般色彩處理
-      return meta;
-    }
-    let p = 2;
-    while (p + 4 <= buf.length) {
-      if (buf[p] !== 0xFF) break;
-      const m = buf[p + 1];
-      if (m === 0xFF) { p++; continue; }
-      if (m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { p += 2; continue; }
-      if (m === 0xDA || m === 0xD9) break;
-      const len = (buf[p + 2] << 8) | buf[p + 3];
-      if (p + 2 + len > buf.length) break;
-      const tag = String.fromCharCode(...buf.subarray(p + 4, p + 4 + Math.min(12, len - 2)));
-      if (m === 0xE1 && !meta.exif && tag.startsWith('Exif\0\0') && len > 16) meta.exif = cleanExif(buf.slice(p, p + 2 + len));
-      if (m === 0xE2 && tag === 'ICC_PROFILE\0') meta.icc.push(buf.slice(p, p + 2 + len));
-      p += 2 + len;
-    }
-    if (meta.icc.length) meta.p3 = isP3Profile(meta.icc);
-  } catch (e) {}
-  return meta;
-}
-
-function isP3Profile(segs) {
-  const bytes = [];
-  for (const s of segs) for (let i = 18; i < s.length; i++) bytes.push(s[i]);   // 跳過標記和 "ICC_PROFILE\0" + 序號
-  const ascii = String.fromCharCode(...bytes.map(b => (b >= 32 && b < 127 ? b : 32)));
-  let utf16 = '';
-  for (let i = 0; i + 1 < bytes.length; i += 2) utf16 += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
-  let utf16b = '';
-  for (let i = 1; i + 1 < bytes.length; i += 2) utf16b += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
-  return /Display P3/i.test(ascii + ' ' + utf16 + ' ' + utf16b);
-}
-
-async function readExif(file) { return (await readMeta(file)).exif; }
-
-function cleanExif(seg) {
-  const t = 10;   // TIFF 開頭的位置（FFE1 + 長度 + "Exif\0\0"）
-  const dv = new DataView(seg.buffer, seg.byteOffset, seg.byteLength);
-  const tiffLen = seg.length - t;
-  const order = dv.getUint16(t);
-  if (order !== 0x4949 && order !== 0x4D4D) return null;
-  const le = order === 0x4949;
-  const ok = (o, n) => o >= 8 && o + n <= tiffLen;
-  const g16 = o => dv.getUint16(t + o, le), g32 = o => dv.getUint32(t + o, le);
-  const s16 = (o, v) => dv.setUint16(t + o, v, le), s32 = (o, v) => dv.setUint32(t + o, v, le);
-  const SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
-  const wipeIfd = o => {   // 把整個 IFD（含它指到的資料）清成 0
-    const n = g16(o);
-    if (!ok(o + 2, n * 12 + 4)) return;
-    for (let j = 0; j < n; j++) {
-      const e = o + 2 + j * 12, sz = (SIZES[g16(e + 2)] || 1) * g32(e + 4);
-      if (sz > 4) { const vo = g32(e + 8); if (ok(vo, sz)) seg.fill(0, t + vo, t + vo + sz); }
-    }
-    seg.fill(0, t + o, t + o + 2 + n * 12 + 4);
-  };
-  const ifd0 = g32(4);
-  if (!ok(ifd0, 2)) return null;
-  const n = g16(ifd0);
-  if (!ok(ifd0 + 2, n * 12 + 4)) return null;
-  for (let i = 0; i < n; i++) {
-    const e = ifd0 + 2 + i * 12, tag = g16(e);
-    if (tag === 0x0112) s16(e + 8, 1);                       // 方向：畫面已經轉正了
-    if (tag === 0x8825) { const g = g32(e + 8); if (ok(g, 2)) wipeIfd(g); }   // GPS 地點
-  }
-  const ifd1 = g32(ifd0 + 2 + n * 12);
-  if (ifd1 && ok(ifd1, 2)) {                                  // 內嵌小縮圖（沒有浮水印的原圖）
-    const m = g16(ifd1);
-    if (ok(ifd1 + 2, m * 12)) {
-      let off = 0, len = 0;
-      for (let j = 0; j < m; j++) { const e = ifd1 + 2 + j * 12; if (g16(e) === 0x0201) off = g32(e + 8); if (g16(e) === 0x0202) len = g32(e + 8); }
-      if (off && len && ok(off, len)) seg.fill(0, t + off, t + off + len);
-      wipeIfd(ifd1);
-    }
-  }
-  s32(ifd0 + 2 + n * 12, 0);
-  return seg;
-}
-
 /* ---------- 畫面 ---------- */
 function invalidate() { state.results = null; }
 
@@ -394,11 +464,16 @@ function render() {
   $('#work').hidden = !has;
   $('#bar').hidden = !has;
   $('#clear').hidden = !has || state.busy;
-  const okCount = state.items.filter(it => !it.error).length;
+  const okItems = state.items.filter(it => !it.error);
   $('#sub').textContent = has ? `已選 ${state.items.length}／${MAX_FILES} 張，只在這支手機處理` : '只在這支手機處理，不會上傳';
   if (!has) return;
   renderThumbs();
-  renderPreview();
+  drawPreview();
+  const cur = state.items[state.cur];
+  const selSticker = state.sel && state.sel.type === 'sticker';
+  $('#delSticker').hidden = !selSticker || state.busy;
+  $('#addSticker').disabled = state.busy || !cur || !cur.prev;
+  $('#stickHint').textContent = selSticker ? '拖曳移動・兩指或右下角圓點旋轉縮放' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
   if (state.busy) { go.disabled = true; return; }
@@ -407,10 +482,10 @@ function render() {
     go.innerHTML = `${IC.save}<span>存到相簿（${state.results.length} 張）</span>`;
     note.textContent = `做好了。按下去後，在選單裡選「儲存${state.results.length > 1 ? ` ${state.results.length} 張` : ''}影像」`;
   } else {
-    const noText = !S.text.trim();
-    go.disabled = noText || !okCount;
-    go.textContent = okCount > 1 ? `加上浮水印（${okCount} 張）` : '加上浮水印';
-    note.textContent = noText ? '先在下面輸入浮水印文字' : '';
+    const any = okItems.some(hasContent);
+    go.disabled = !any;
+    go.textContent = okItems.length > 1 ? `加上浮水印（${okItems.length} 張）` : '加上浮水印';
+    note.textContent = any ? '' : '先在下面輸入文字，或在照片上加圖片';
   }
 }
 
@@ -422,7 +497,7 @@ function renderThumbs() {
     b.className = 'th' + (i === state.cur ? ' on' : '') + (it.error ? ' err' : '');
     b.setAttribute('aria-label', `第 ${i + 1} 張`);
     b.appendChild(it.thumb);
-    b.addEventListener('click', () => { state.cur = i; render(); });
+    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; render(); } });
     if (state.results && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge">${IC.check}</span>`);
     if (!state.busy) {
       const x = document.createElement('span');
@@ -440,29 +515,243 @@ function renderThumbs() {
   }
 }
 
-function renderPreview() {
+/* ---------- 預覽與在照片上直接操作 ---------- */
+const cv = $('#preview');
+const cssScale = () => { const r = cv.getBoundingClientRect(); return r.width ? cv.width / r.width : 1; };   // 畫布的 1 個 CSS 像素 = 幾個畫布像素
+
+function stickerGeom(s, W, H) {
+  const hw = s.w * W / 2, hh = hw * s.ar, cos = Math.cos(s.rot), sin = Math.sin(s.rot);
+  const cx = s.cx * W, cy = s.cy * H;
+  const at = (lx, ly) => ({ x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos });
+  return { cx, cy, hw, hh, cos, sin, at, del: at(-hw, -hh), rot: at(hw, hh) };
+}
+function hitSticker(s, p, W, H, tol) {
+  const g = stickerGeom(s, W, H);
+  const dx = p.x - g.cx, dy = p.y - g.cy;
+  const lx = dx * g.cos + dy * g.sin, ly = -dx * g.sin + dy * g.cos;
+  return Math.abs(lx) <= g.hw + tol && Math.abs(ly) <= g.hh + tol;
+}
+function textBox(W, H) {
+  const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, S);
+  return L;
+}
+
+function drawPreview() {
   const it = state.items[state.cur];
-  const c = $('#preview');
   if (!it || !it.prev) {
-    c.width = 300; c.height = 200;
-    const ctx = ctx2d(c);
-    ctx.fillStyle = '#e6eaf1'; ctx.fillRect(0, 0, 300, 200);
-    ctx.fillStyle = '#6b7487'; ctx.font = wmFont(15); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    cv.width = 300; cv.height = 200;
+    const ctx = ctx2d(cv);
+    ctx.fillStyle = '#070a14'; ctx.fillRect(0, 0, 300, 200);
+    ctx.fillStyle = '#8e98b0'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(it && it.error ? it.error : '', 150, 100);
     return;
   }
-  if (c.width !== it.prev.width || c.height !== it.prev.height) { c.width = it.prev.width; c.height = it.prev.height; }
-  const ctx = ctx2d(c);
+  if (cv.width !== it.prev.width || cv.height !== it.prev.height) { cv.width = it.prev.width; cv.height = it.prev.height; }
+  const W = cv.width, H = cv.height;
+  const ctx = ctx2d(cv);
   ctx.drawImage(it.prev, 0, 0);
-  drawWatermark(ctx, c.width, c.height, S);
+  drawStickers(ctx, W, H, it.stickers);
+  drawWatermark(ctx, W, H, S);
+  if (state.sel && !state.busy) drawSelection(ctx, it, W, H);
+}
+
+function drawSelection(ctx, it, W, H) {
+  const k = cssScale();
+  ctx.save();
+  ctx.lineWidth = 1.5 * k;
+  const dashed = path => {
+    ctx.setLineDash([]); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 3 * k; path(); ctx.stroke();
+    ctx.setLineDash([6 * k, 4 * k]); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * k; path(); ctx.stroke();
+  };
+  if (state.sel.type === 'text') {
+    const L = textBox(W, H);
+    if (L) { const pad = 6 * k; dashed(() => { ctx.beginPath(); ctx.rect(L.cx - L.boxW / 2 - pad, L.cy - L.boxH / 2 - pad, L.boxW + 2 * pad, L.boxH + 2 * pad); }); }
+  } else {
+    const s = it.stickers.find(x => x.id === state.sel.id);
+    if (s) {
+      const g = stickerGeom(s, W, H);
+      dashed(() => { ctx.beginPath(); const a = g.at(-g.hw, -g.hh), b = g.at(g.hw, -g.hh), c = g.at(g.hw, g.hh), d = g.at(-g.hw, g.hh); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); });
+      ctx.setLineDash([]);
+      const r = 13 * k;
+      // 左上：刪除
+      ctx.fillStyle = '#e5484d'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
+      const q = r * 0.4;
+      ctx.beginPath(); ctx.moveTo(g.del.x - q, g.del.y - q); ctx.lineTo(g.del.x + q, g.del.y + q); ctx.moveTo(g.del.x + q, g.del.y - q); ctx.lineTo(g.del.x - q, g.del.y + q); ctx.stroke();
+      // 右下：旋轉＋縮放
+      ctx.fillStyle = '#3a6ae0'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k;
+      ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r * 0.48, -Math.PI * 0.9, Math.PI * 0.55); ctx.stroke();
+      const ea = Math.PI * 0.55, ex = g.rot.x + Math.cos(ea) * r * 0.48, ey = g.rot.y + Math.sin(ea) * r * 0.48;
+      ctx.beginPath(); ctx.moveTo(ex - r * 0.32, ey - r * 0.05); ctx.lineTo(ex, ey); ctx.lineTo(ex + r * 0.05, ey - r * 0.34); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 let rafPending = false;
+function schedulePreview() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => { rafPending = false; drawPreview(); });
+}
+
+const pointers = new Map();
+let gesture = null;
+
+function canvasPoint(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const ROT_SNAP = 4 * Math.PI / 180;
+function snapRot(a) {
+  const q = Math.PI / 2, n = Math.round(a / q);
+  return Math.abs(a - n * q) < ROT_SNAP ? n * q : a;   // 接近 0°／90°／180° 時自動對齊
+}
+
+function changed() {
+  if (state.results) { invalidate(); render(); }
+  if (gesture) gesture.changed = true;
+  schedulePreview();
+}
+
+function startPinch(it) {
+  const [p1, p2] = [...pointers.values()];
+  const W = cv.width, H = cv.height;
+  let target = state.sel;
+  if (!target) {
+    const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const s = [...it.stickers].reverse().find(s => hitSticker(s, mid, W, H, 20 * cssScale()));
+    if (s) target = state.sel = { type: 'sticker', id: s.id };
+  }
+  if (!target) { gesture = null; return; }
+  const g = { mode: 'pinch', target, d0: dist(p1, p2), a0: Math.atan2(p2.y - p1.y, p2.x - p1.x), m0: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, changed: false };
+  if (target.type === 'sticker') {
+    const s = it.stickers.find(x => x.id === target.id);
+    if (!s) { gesture = null; return; }
+    Object.assign(g, { s, w0: s.w, rot0: s.rot, cx0: s.cx, cy0: s.cy });
+  } else {
+    const L = textBox(W, H);
+    if (!L) { gesture = null; return; }
+    Object.assign(g, { size0: S.size, cx0: L.cx / W, cy0: L.cy / H });
+  }
+  gesture = g;
+  schedulePreview();
+}
+
+cv.addEventListener('pointerdown', e => {
+  const it = state.items[state.cur];
+  if (state.busy || !it || !it.prev) return;
+  e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  const p = canvasPoint(e);
+  pointers.set(e.pointerId, p);
+  if (pointers.size === 2) { startPinch(it); return; }
+  if (pointers.size > 2) return;
+  const W = cv.width, H = cv.height, k = cssScale(), tol = 10 * k, hr = 22 * k;
+  // 1. 選中的圖片：左上刪除、右下旋轉縮放
+  if (state.sel && state.sel.type === 'sticker') {
+    const s = it.stickers.find(x => x.id === state.sel.id);
+    if (s) {
+      const g = stickerGeom(s, W, H);
+      if (dist(p, g.del) <= hr) { pointers.delete(e.pointerId); removeSticker(s.id); return; }
+      if (dist(p, g.rot) <= hr) {
+        gesture = { mode: 'rotate', s, a0: Math.atan2(p.y - g.cy, p.x - g.cx), d0: Math.max(1, Math.hypot(p.x - g.cx, p.y - g.cy)), w0: s.w, rot0: s.rot, changed: false };
+        return;
+      }
+    }
+  }
+  // 2. 文字（在最上層）
+  const L = textBox(W, H);
+  if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) {
+    state.sel = { type: 'text' };
+    gesture = { mode: 'move', target: 'text', start: p, offX: p.x - L.cx, offY: p.y - L.cy, moved: false, changed: false };
+    schedulePreview(); render();
+    return;
+  }
+  // 3. 圖片（上面的先）
+  for (let i = it.stickers.length - 1; i >= 0; i--) {
+    const s = it.stickers[i];
+    if (hitSticker(s, p, W, H, tol)) {
+      it.stickers.splice(i, 1); it.stickers.push(s);   // 點到的移到最上面
+      state.sel = { type: 'sticker', id: s.id };
+      gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false };
+      schedulePreview(); render();
+      return;
+    }
+  }
+  // 4. 點到空白：取消選取
+  gesture = null;
+  if (state.sel) { state.sel = null; render(); }
+});
+
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const p = canvasPoint(e);
+  pointers.set(e.pointerId, p);
+  if (!gesture) return;
+  const W = cv.width, H = cv.height;
+  if (gesture.mode === 'pinch') {
+    if (pointers.size < 2) return;
+    const [p1, p2] = [...pointers.values()];
+    const g = gesture, d = dist(p1, p2), m = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const scale = d / Math.max(1, g.d0);
+    if (g.target.type === 'sticker') {
+      g.s.w = clamp(g.w0 * scale, 0.03, 4);
+      g.s.rot = snapRot(g.rot0 + Math.atan2(p2.y - p1.y, p2.x - p1.x) - g.a0);
+      g.s.cx = clamp(g.cx0 + (m.x - g.m0.x) / W, 0, 1);
+      g.s.cy = clamp(g.cy0 + (m.y - g.m0.y) / H, 0, 1);
+    } else {
+      S.size = Math.round(clamp(g.size0 * scale, 2, 15) * 2) / 2;
+      S.pos = 'custom';
+      S.cx = clamp(g.cx0 + (m.x - g.m0.x) / W, 0, 1);
+      S.cy = clamp(g.cy0 + (m.y - g.m0.y) / H, 0, 1);
+      $('#size').value = S.size; syncOutputs();
+    }
+    changed();
+  } else if (gesture.mode === 'rotate') {
+    const g = gesture, s = g.s, cx = s.cx * W, cy = s.cy * H;
+    s.rot = snapRot(g.rot0 + Math.atan2(p.y - cy, p.x - cx) - g.a0);
+    s.w = clamp(g.w0 * Math.hypot(p.x - cx, p.y - cy) / g.d0, 0.03, 4);
+    changed();
+  } else if (gesture.mode === 'move') {
+    const g = gesture;
+    if (!g.moved && dist(p, g.start) < 4 * cssScale()) return;
+    g.moved = true;
+    if (g.target === 'sticker') {
+      g.s.cx = clamp((p.x - g.offX) / W, 0, 1);
+      g.s.cy = clamp((p.y - g.offY) / H, 0, 1);
+    } else {
+      S.pos = 'custom';
+      S.cx = clamp((p.x - g.offX) / W, 0, 1);
+      S.cy = clamp((p.y - g.offY) / H, 0, 1);
+      syncOutputs();
+    }
+    changed();
+  }
+});
+
+function endPointer(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (gesture && gesture.mode === 'pinch' && pointers.size === 1) { gesture.done = true; }
+  if (pointers.size === 0) {
+    const g = gesture;
+    gesture = null;
+    if (g && g.changed) { saveSettings(); invalidate(); render(); }
+  }
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+window.addEventListener('resize', schedulePreview);
+
+/* ---------- 設定 ---------- */
 function onSettingChange() {
   saveSettings();
   syncOutputs();
-  if (state.results) { invalidate(); render(); return; }
-  if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; renderPreview(); render(); }); }
+  invalidate();
+  render();
 }
 
 function syncOutputs() {
@@ -473,8 +762,10 @@ function syncOutputs() {
   const isCustom = !COLORS.includes(S.color);
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? S.color : '';
-  custom.style.color = isCustom ? (luminance(S.color) > 0.5 ? '#0e1630' : '#fff') : '';
+  custom.style.color = isCustom ? (luminance(S.color) > 0.5 ? '#0b1020' : '#fff') : '';
   document.querySelectorAll('.grid9 button').forEach(b => b.classList.toggle('on', b.dataset.p === S.pos));
+  document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === S.style));
+  $('#posHint').textContent = S.pos === 'custom' ? '目前是你拖曳的位置' : '也可以直接在照片上拖曳文字';
 }
 
 function buildControls() {
@@ -482,6 +773,14 @@ function buildControls() {
   $('#size').value = S.size;
   $('#opacity').value = S.opacity;
   $('#shadow').checked = S.shadow;
+  const chips = $('#styles');
+  for (const st of STYLES) {
+    const b = document.createElement('button');
+    b.className = `chip st-${st.id}`; b.dataset.s = st.id;
+    b.innerHTML = `<span class="sample">Aa字</span><span class="nm">${st.name}</span>`;
+    b.addEventListener('click', () => { S.style = st.id; onSettingChange(); });
+    chips.appendChild(b);
+  }
   const sw = $('#swatches');
   for (const c of COLORS) {
     const b = document.createElement('button');
@@ -515,17 +814,25 @@ function pick() { if (!state.busy) $('#file').click(); }
 
 $('#pick').addEventListener('click', pick);
 $('#file').addEventListener('change', async e => {
-  const files = e.target.files;
-  await addFiles(files);
+  await addFiles(e.target.files);
   e.target.value = '';   // 同一張照片可以再選一次
 });
+$('#addSticker').addEventListener('click', () => { if (!state.busy) $('#stickerFile').click(); });
+$('#stickerFile').addEventListener('change', async e => {
+  await addStickers(e.target.files);
+  e.target.value = '';
+});
+$('#delSticker').addEventListener('click', () => { if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id); });
 $('#clear').addEventListener('click', clearAll);
 $('#go').addEventListener('click', () => { if (state.results) saveResults(); else processAll(); });
 buildControls();
 render();
 
 // 給自動測試用（不會連到任何地方）
-window.__wm = { addFiles, processAll, state, get settings() { return S; }, drawWatermark, readExif, readMeta, P3_OK, setStripPixels: n => { STRIP = n; } };
+window.__wm = {
+  addFiles, addStickers, processAll, state, get settings() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
+  setStripPixels: n => { STRIP = n; }, onSettingChange, render,
+};
 
 /* ---------- 離線與自動更新 ---------- */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
