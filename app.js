@@ -624,17 +624,21 @@ function renderInner() {
   // 套用到其他張
   const others = state.items.filter(it => it !== cur && !it.error).length;
   const hasSt = !!(cur && cur.stickers.length);
+  const hasTx = !!(cur && (cur.t.text || '').trim());
   $('#applyLbl').textContent = others ? `Apply to ${others} other${others > 1 ? 's' : ''}` : 'Apply to others';
-  $('#applyDesc').textContent = others
-    ? `把第 ${state.cur + 1} 張的文字${hasSt ? '和圖片' : ''}複製到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`
-    : '只有一張照片。多選幾張之後，可以把這張的設定複製過去。';
-  $('#applyAll').hidden = !hasSt;
-  $('#applyAll').disabled = !others || state.busy;
-  const at = $('#applyText');
-  at.className = 'outline wide';   // 一個畫面只有一個米白主按鈕（儲存全部）
+  const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
+  $('#applyDesc').textContent = !others ? '只有一張照片。多選幾張之後，可以把這張的設定複製過去。'
+    : !what ? '這張還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他張。'
+    : `把第 ${state.cur + 1} 張的${what}複製到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`;
+  // 第一個按鈕：有圖片時出現（有字＝文字和圖片，沒字＝只套用圖片）；第二個按鈕：只套用文字（沒字就反灰）
+  const aa = $('#applyAll'), at = $('#applyText');
+  aa.hidden = !hasSt;
+  aa.textContent = hasTx ? '文字和圖片' : '套用圖片';
+  aa.disabled = !others || state.busy;
+  at.className = 'outline wide';   // 一個畫面只有一個米白主按鈕
   at.style.flex = '1';
   at.textContent = hasSt ? '只有文字' : '套用文字';
-  at.disabled = !others || state.busy;
+  at.disabled = !others || !hasTx || state.busy;
   // 儲存列
   const go = $('#go');
   $('#prog').hidden = !state.busy;
@@ -656,10 +660,12 @@ function renderInner() {
   one.className = multi ? 'outline' : 'primary';
   one.style.flex = multi ? '' : '1';
   one.disabled = !curOk;
-  one.textContent = '儲存這張';
+  const curDone = !!(curOk && cur.result);
+  const allDone = allN > 0 && okItems.filter(hasContent).every(it => it.result);
+  one.textContent = curDone ? '這張存到相簿' : '完成這張';
   all.hidden = !multi;
   all.disabled = !allN;
-  all.textContent = `儲存全部（${allN}）`;
+  all.textContent = allDone ? `全部存到相簿（${allN}）` : `完成全部（${allN}）`;
 }
 
 // 圖片分頁：這張照片上的梗圖，點一下選取
@@ -790,7 +796,15 @@ function drawSelection(ctx, it, W, H) {
   ctx.restore();
 }
 
-const BODY_H = 220;     // 面板內容區的高度（跟「圖片」分頁一樣高）
+const BODY_H = 220;     // 面板內容區的一般高度（跟「圖片」分頁一樣高）
+const MIN_PHOTO = 120;  // 面板拉到最高時，照片區至少留這麼高（從左上「1 / 3」下面算起）
+// 面板最高能拉到多高：螢幕扣掉上面的小按鈕、照片最小高度、縮圖和儲存列
+function maxBodyH() {
+  const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
+  const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
+  const avail = window.innerHeight - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight);
+  return Math.max(BODY_H, Math.round(avail));
+}
 let bodyH = BODY_H;
 let rafPending = false;
 function schedulePreview() {
@@ -975,17 +989,21 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-window.addEventListener('resize', schedulePreview);
+window.addEventListener('resize', () => { if (bodyH > BODY_H) setBodyH(Math.min(bodyH, maxBodyH()), true); schedulePreview(); });
 
 /* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
+// mode：true＝文字和圖片（沒文字時只套用圖片）、false＝只有文字
 function applyToOthers(withStickers) {
   const src = state.items[state.cur];
   if (!src) return;
+  const hasTx = !!(src.t.text || '').trim();
+  if (!withStickers && !hasTx) return;   // 沒文字不能套用文字
+  if (withStickers && !src.stickers.length && !hasTx) return;
   const srcShort = Math.min(src.w, src.h) || 1;
   let n = 0;
   for (const it of state.items) {
     if (it === src || it.error) continue;
-    it.t = Object.assign({}, src.t);
+    if (hasTx) it.t = Object.assign({}, src.t);   // 沒文字時不要把別張的字清掉
     it.result = null;
     if (withStickers) {
       // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
@@ -1098,7 +1116,7 @@ function setBodyH(h, animate) {
 }
 function setCollapsed(on) { setBodyH(on ? 0 : BODY_H, true); }
 let sheetDragged = 0;
-$('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400) return; setCollapsed(bodyH > BODY_H / 2); });
+$('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400) return; setCollapsed(bodyH > BODY_H / 2); });   // 點一下：收起 ↔ 一般高度
 (() => {
   const hd = $('#sheetHd');
   let start = null;   // { x, y, h, id }
@@ -1118,7 +1136,8 @@ $('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400
     }
     e.preventDefault();
     let h = start.h - dy;
-    if (h > BODY_H) h = BODY_H + Math.min(28, (h - BODY_H) * 0.25);   // 超過一點點會有彈性
+    const max = maxBodyH();
+    if (h > max) h = max + Math.min(28, (h - max) * 0.25);   // 超過最高會有一點彈性
     if (h < 0) h = 0;
     setBodyH(h, false);
     const now = performance.now(), dt = Math.max(1, now - lastT);
@@ -1131,9 +1150,13 @@ $('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400
     start = null; dragging = false;
     if (!wasDragging) return;
     sheetDragged = Date.now();
-    // 甩得快就看方向，不然看拉到一半沒有
-    const collapse = vel > 0.35 ? true : vel < -0.35 ? false : bodyH < BODY_H / 2;
-    setCollapsed(collapse);
+    // 三段：收起（0）、一般（BODY_H）、拉高（最高）。甩得快就往甩的方向跳一段，不然停在最近的一段
+    const stops = [...new Set([0, BODY_H, maxBodyH()])].sort((a, b) => a - b);
+    let target;
+    if (vel > 0.35) target = [...stops].reverse().find(v => v < bodyH - 4) ?? 0;
+    else if (vel < -0.35) target = stops.find(v => v > bodyH + 4) ?? stops[stops.length - 1];
+    else target = stops.reduce((a, b) => (Math.abs(b - bodyH) < Math.abs(a - bodyH) ? b : a));
+    setBodyH(target, true);
   };
   hd.addEventListener('pointerup', end);
   hd.addEventListener('pointercancel', end);
