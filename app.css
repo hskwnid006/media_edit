@@ -1,0 +1,96 @@
+/* 設計原則（跟「練習紀錄」同一套）
+   1. 深海藍配色：帶藍的淺灰底、白色圓角卡片、深藍黑字，只有一個強調色深海藍 #14469f
+   2. 照 iOS 的習慣：左上大標題（上面一行小字）、白色圓角卡片、膠囊按鈕
+   3. 純色：不用漸層、毛玻璃、發光陰影；圖示用同一套線條圖示，不用 emoji
+   4. 字型用系統字（iPhone 是蘋方＋SF） */
+:root{--bg:#f3f5f9;--surface:#fff;--line:#e3e8f0;--fg:#0e1630;--mut:#6b7487;--mut2:#9aa3b5;--acc:#14469f;--acc-d:#0a144a;--soft:#e9eff8;--danger:#a44a3a;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+html,body{margin:0;background:var(--bg);min-height:100vh;min-height:100dvh}
+body{--gut:16px;color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+.vh{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.ic.big{width:52px;height:52px;stroke-width:1.2;color:var(--acc)}
+
+/* 標題 */
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) var(--gut) 10px}
+.eyebrow{margin:0;font-size:13px;font-weight:600;color:var(--acc)}
+h1{margin:2px 0 0;font-size:32px;font-weight:700;letter-spacing:.01em;line-height:1.15}
+.link{background:none;border:0;color:var(--acc);font-size:16px;padding:8px 2px;min-height:40px}
+
+main{max-width:640px;margin:0 auto;padding:4px var(--gut) calc(130px + env(safe-area-inset-bottom))}
+.card{background:var(--surface);border-radius:14px}
+
+/* 還沒選照片 */
+.empty{margin-top:12px;padding:34px 22px 26px;text-align:center}
+.empty h2{margin:12px 0 6px;font-size:20px}
+.empty p{margin:0 auto 22px;max-width:320px;color:var(--mut);font-size:15px}
+
+.primary{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:17px;font-weight:600;padding:12px 16px}
+.primary:active{background:var(--acc-d)}
+.primary:disabled{background:var(--mut2);color:#fff}
+.primary .ic{width:20px;height:20px}
+
+/* 預覽 */
+.stage{display:flex;align-items:center;justify-content:center;background:#e6eaf1;border-radius:14px;min-height:200px;padding:10px;margin-top:8px}
+#preview{display:block;max-width:100%;max-height:44vh;max-height:44dvh;border-radius:4px}
+
+/* 縮圖列 */
+.thumbs{display:flex;gap:10px;padding:14px 8px 6px;margin:0 -8px;overflow-x:auto;scrollbar-width:none}
+.thumbs::-webkit-scrollbar{display:none}
+.th{position:relative;flex:0 0 auto;width:62px;height:62px;padding:0;border:0;border-radius:10px;background:var(--line)}
+.th canvas{display:block;width:62px;height:62px;border-radius:10px}
+.th.on::after{content:"";position:absolute;inset:-3px;border:2.5px solid var(--acc);border-radius:13px;pointer-events:none}
+.th .x{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:12px;background:var(--fg);color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
+.th .x .ic{width:12px;height:12px;stroke-width:2.4}
+.th.err canvas{opacity:.35}
+.th.add{background:var(--soft);color:var(--acc);display:flex;align-items:center;justify-content:center}
+.th.add .ic{width:24px;height:24px}
+.th .badge{position:absolute;left:4px;bottom:4px;width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+.th .badge .ic{width:12px;height:12px;stroke-width:2.6}
+
+/* 設定 */
+.settings{margin-top:10px;padding:2px 16px}
+.row{display:flex;align-items:center;gap:12px;min-height:54px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row.top{align-items:flex-start;padding-top:14px}
+.lab{flex:0 0 56px;font-size:16px;color:var(--fg)}
+.hint{flex:1;font-size:13px;color:var(--mut)}
+.row input[type=text]{flex:1;min-width:0;font:inherit;font-size:17px;color:var(--fg);border:0;background:var(--soft);border-radius:10px;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text}
+.row input[type=text]::placeholder{color:var(--mut2)}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc);height:30px;margin:0}
+output{flex:0 0 44px;text-align:right;font-size:15px;color:var(--mut);font-variant-numeric:tabular-nums}
+
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.sw{position:relative;width:34px;height:34px;border-radius:17px;border:1px solid rgba(14,22,48,.15);padding:0;overflow:hidden}
+.sw.on::after{content:"";position:absolute;inset:-1px;border-radius:17px;box-shadow:inset 0 0 0 2.5px var(--acc),inset 0 0 0 5px #fff}
+.sw.custom{display:flex;align-items:center;justify-content:center;background:var(--soft);color:var(--acc)}
+.sw.custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
+.sw.custom .ic{width:18px;height:18px}
+
+.grid9{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,34px);gap:6px;padding:2px;background:var(--soft);border-radius:12px}
+.grid9 button{border:0;border-radius:9px;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
+.grid9 button i{width:10px;height:10px;border-radius:5px;background:var(--mut2)}
+.grid9 button.on{background:var(--surface)}
+.grid9 button.on i{width:22px;height:6px;border-radius:3px;background:var(--acc)}
+
+/* iOS 樣式的開關 */
+.switch{-webkit-appearance:none;appearance:none;position:relative;flex:0 0 51px;width:51px;height:31px;border-radius:16px;background:#e3e6ec;margin:0;transition:background .2s;cursor:pointer}
+.switch::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.18);transition:transform .2s}
+.switch:checked{background:var(--acc)}
+.switch:checked::before{transform:translateX(20px)}
+
+/* 底部按鈕列 */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:10px max(var(--gut),calc((100vw - 640px) / 2 + var(--gut))) calc(10px + env(safe-area-inset-bottom))}
+.note{margin:0 2px 8px;font-size:13px;color:var(--mut);text-align:center}
+.note:empty{display:none}
+.prog{height:4px;border-radius:2px;background:var(--line);margin:0 2px 10px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+
+#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,10px);max-width:calc(100vw - 40px);background:var(--fg);color:#fff;font-size:14px;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (hover:hover){.primary:hover:not(:disabled){background:var(--acc-d)}.link:hover{text-decoration:underline}}
