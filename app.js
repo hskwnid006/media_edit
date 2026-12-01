@@ -306,7 +306,6 @@ function setShape(s, shape) {
 function cycleShape(s) {
   const i = SHAPES.indexOf(s.shape || 'rect');
   setShape(s, SHAPES[(i + 1) % SHAPES.length]);
-  toast(`形狀：${SHAPE_NAMES[s.shape]}`, 1400);
 }
 
 
@@ -382,7 +381,7 @@ async function addStickers(fileList) {
       n++;
     } catch (e) { toast('這張圖片打不開'); }
   }
-  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；再點一下可以換形狀'); }
+  if (n) { invalidate(); render(); toast('拖曳移動，兩指旋轉縮放'); }
 }
 
 function removeSticker(id) {
@@ -401,7 +400,7 @@ function makeThumb(item) {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
   const ctx = ctx2d(c);
-  ctx.fillStyle = '#1d2640'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#2A2925'; ctx.fillRect(0, 0, c.width, c.height);
   if (item.prev) {
     const p = item.prev, s = Math.min(p.width, p.height);
     ctx.drawImage(p, (p.width - s) / 2, (p.height - s) / 2, s, s, 0, 0, c.width, c.height);
@@ -607,7 +606,7 @@ function render() {
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickHint').textContent = selSticker ? `再點一下換形狀（現在：${SHAPE_NAMES[(cur.stickers.find(x => x.id === state.sel.id) || {}).shape || 'rect']}）` : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
+  $('#stickHint').textContent = selSticker ? '' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
   document.body.classList.toggle('busy', state.busy);
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
@@ -693,8 +692,8 @@ function drawPreview() {
   if (!it || !it.prev) {
     cv.width = 300; cv.height = 200;
     const ctx = ctx2d(cv);
-    ctx.fillStyle = '#070a14'; ctx.fillRect(0, 0, 300, 200);
-    ctx.fillStyle = '#8e98b0'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0C0B09'; ctx.fillRect(0, 0, 300, 200);
+    ctx.fillStyle = '#A7A49C'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(it && it.error ? it.error : '', 150, 100);
     return;
   }
@@ -726,13 +725,13 @@ function drawSelection(ctx, it, W, H) {
       ctx.setLineDash([]);
       const r = 13 * k;
       // 左上：刪除
-      ctx.fillStyle = '#e5484d'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#E5735C'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
       const q = r * 0.4;
       ctx.beginPath(); ctx.moveTo(g.del.x - q, g.del.y - q); ctx.lineTo(g.del.x + q, g.del.y + q); ctx.moveTo(g.del.x + q, g.del.y - q); ctx.lineTo(g.del.x - q, g.del.y + q); ctx.stroke();
       // 右下：旋轉＋縮放
-      ctx.fillStyle = '#3a6ae0'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k;
+      ctx.fillStyle = '#EFEDE9'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#13110F'; ctx.lineWidth = 2 * k;
       ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r * 0.48, -Math.PI * 0.9, Math.PI * 0.55); ctx.stroke();
       const ea = Math.PI * 0.55, ex = g.rot.x + Math.cos(ea) * r * 0.48, ey = g.rot.y + Math.sin(ea) * r * 0.48;
       ctx.beginPath(); ctx.moveTo(ex - r * 0.32, ey - r * 0.05); ctx.lineTo(ex, ey); ctx.lineTo(ex + r * 0.05, ey - r * 0.34); ctx.stroke();
@@ -793,10 +792,32 @@ function startPinch(it) {
   schedulePreview();
 }
 
+// 這個點有沒有碰到可以編輯的東西（選中梗圖的圓點、文字、梗圖）
+function hitAnything(p) {
+  const it = state.items[state.cur];
+  if (state.busy || !it || !it.prev) return false;
+  const W = cv.width, H = cv.height, k = cssScale(), tol = 10 * k, hr = 22 * k;
+  const sel = state.sel && state.sel.type === 'sticker' ? it.stickers.find(x => x.id === state.sel.id) : null;
+  if (sel) { const g = stickerGeom(sel, W, H); if (dist(p, g.del) <= hr || dist(p, g.rot) <= hr) return true; }
+  const L = textBox(W, H);
+  if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) return true;
+  return it.stickers.some(s => hitSticker(s, p, W, H, tol));
+}
+// 照片設成可以上下捲（touch-action: pan-y）；手指一碰到文字或梗圖就擋掉捲動，讓拖曳、兩指縮放旋轉正常
+let touchEditing = false;
+cv.addEventListener('touchstart', e => {
+  const t = e.touches[e.touches.length - 1];
+  const p = canvasPoint(t);
+  if (e.touches.length === 1) touchEditing = hitAnything(p);
+  else if (state.sel) touchEditing = true;   // 第二根手指：有選中東西就是兩指縮放
+  if (touchEditing) e.preventDefault();
+}, { passive: false });
+cv.addEventListener('touchmove', e => { if (touchEditing) e.preventDefault(); }, { passive: false });
+cv.addEventListener('touchend', e => { if (!e.touches.length) touchEditing = false; });
+
 cv.addEventListener('pointerdown', e => {
   const it = state.items[state.cur];
   if (state.busy || !it || !it.prev) return;
-  e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   const p = canvasPoint(e);
   pointers.set(e.pointerId, p);
@@ -845,6 +866,7 @@ cv.addEventListener('pointermove', e => {
   const p = canvasPoint(e);
   pointers.set(e.pointerId, p);
   if (!gesture) return;
+  e.preventDefault();
   const W = cv.width, H = cv.height;
   if (gesture.mode === 'pinch') {
     if (pointers.size < 2) return;
@@ -955,7 +977,7 @@ function syncOutputs() {
   const isCustom = !COLORS.includes(T().color);
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? T().color : '';
-  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#0b1020' : '#fff') : '';
+  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#13110F' : '#fff') : '';
   document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === T().style));
 }
 
