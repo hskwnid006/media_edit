@@ -306,60 +306,10 @@ function setShape(s, shape) {
 function cycleShape(s) {
   const i = SHAPES.indexOf(s.shape || 'rect');
   setShape(s, SHAPES[(i + 1) % SHAPES.length]);
+  toast(`形狀：${SHAPE_NAMES[s.shape]}`, 1400);
 }
 
-const SHAPE_ICONS = {
-  rect: '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1.5"/></svg>',
-  circle: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',
-  heart: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/></svg>',
-  star: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.7-3.8 3.6.9 5.1L12 16.2l-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z"/></svg>',
-};
-function selectedSticker() {
-  const it = state.items[state.cur];
-  return it && state.sel && state.sel.type === 'sticker' ? it.stickers.find(x => x.id === state.sel.id) : null;
-}
-function buildShapeSeg() {
-  const seg = $('#shapeSeg');
-  seg.innerHTML = '<i class="seg-pill" aria-hidden="true"></i>';
-  SHAPES.forEach((sh, i) => {
-    const b = document.createElement('button');
-    b.className = 'seg-b'; b.dataset.shape = sh; b.setAttribute('role', 'radio');
-    b.innerHTML = `${SHAPE_ICONS[sh]}<span>${SHAPE_NAMES[sh]}</span>`;
-    seg.appendChild(b);
-  });
-  // 點一下或按住左右拖：膠囊跟著手指滑過去
-  let dragging = false;
-  const pickAt = x => {
-    const r = seg.getBoundingClientRect();
-    const i = clamp(Math.floor((x - r.left) / (r.width / SHAPES.length)), 0, SHAPES.length - 1);
-    const st = selectedSticker();
-    if (st) setShape(st, SHAPES[i]);
-  };
-  seg.addEventListener('pointerdown', e => { dragging = true; try { seg.setPointerCapture(e.pointerId); } catch (err) {} seg.classList.add('press'); pickAt(e.clientX); });
-  seg.addEventListener('pointermove', e => { if (dragging) pickAt(e.clientX); });
-  const end = () => { dragging = false; seg.classList.remove('press'); };
-  seg.addEventListener('pointerup', end); seg.addEventListener('pointercancel', end);
-  seg.addEventListener('keydown', e => {
-    const st = selectedSticker(); if (!st) return;
-    const i = SHAPES.indexOf(st.shape || 'rect');
-    if (e.key === 'ArrowRight') setShape(st, SHAPES[Math.min(SHAPES.length - 1, i + 1)]);
-    if (e.key === 'ArrowLeft') setShape(st, SHAPES[Math.max(0, i - 1)]);
-  });
-}
-let lastSegIndex = -1;
-function syncShapeSeg() {
-  const st = selectedSticker();
-  $('#shapeRow').hidden = !st || state.busy;
-  if (!st) { lastSegIndex = -1; return; }
-  const i = SHAPES.indexOf(st.shape || 'rect');
-  const seg = $('#shapeSeg'), pill = seg.querySelector('.seg-pill');
-  seg.querySelectorAll('.seg-b').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-checked', String(j === i)); });
-  pill.style.transform = `translateX(${i * 100}%)`;
-  if (lastSegIndex !== -1 && lastSegIndex !== i) {   // 滑過去時稍微拉長一下
-    pill.classList.remove('stretch'); void pill.offsetWidth; pill.classList.add('stretch');
-  }
-  lastSegIndex = i;
-}
+
 
 /* ---------- 讀照片 ---------- */
 function decodeImage(file) {
@@ -432,7 +382,7 @@ async function addStickers(fileList) {
       n++;
     } catch (e) { toast('這張圖片打不開'); }
   }
-  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；下面可以選形狀'); }
+  if (n) { invalidate(); render(); toast('拖曳移動、兩指旋轉縮放；再點一下可以換形狀'); }
 }
 
 function removeSticker(id) {
@@ -657,8 +607,7 @@ function render() {
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  syncShapeSeg();
-  $('#stickHint').textContent = selSticker ? '選形狀，或再點一下梗圖切換' : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
+  $('#stickHint').textContent = selSticker ? `再點一下換形狀（現在：${SHAPE_NAMES[(cur.stickers.find(x => x.id === state.sel.id) || {}).shape || 'rect']}）` : cur && cur.stickers.length ? `這張有 ${cur.stickers.length} 張圖片，點一下可以調整` : '梗圖、貼圖都可以，只會加在這張照片';
   document.body.classList.toggle('busy', state.busy);
   const go = $('#go'), note = $('#note');
   $('#prog').hidden = !state.busy;
@@ -1076,7 +1025,6 @@ $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
 $('#cancelReady').addEventListener('click', () => { state.pending = null; render(); });
 buildControls();
-buildShapeSeg();
 render();
 
 // 給自動測試用（不會連到任何地方）
