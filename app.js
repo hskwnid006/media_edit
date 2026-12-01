@@ -38,9 +38,9 @@ const IC = {
   drop: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4l-5 6.5a6 6 0 1 0 10 0z"/></svg>',
 };
 
-let S = loadSettings();
+let S = loadSettings();   // 上次用的文字設定：新加進來的照片會從這裡複製一份，之後每張各自獨立
 const state = {
-  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), stickers: [], error }
+  items: [],      // { id, file, name, w, h, prev(canvas), thumb(canvas), t(這張的文字設定), stickers: [], error }
   cur: 0,         // 正在預覽第幾張
   sel: null,      // 照片上選中的東西：{ type: 'text' } 或 { type: 'sticker', id }
   busy: false,    // 正在加浮水印
@@ -53,7 +53,12 @@ function loadSettings() {
   try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return Object.assign({}, DEFAULTS); }
 }
-function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S)); } catch (e) {} }
+// 目前這張照片的文字設定（還沒選照片時用 S）
+function T() { const it = state.items[state.cur]; return it && it.t ? it.t : S; }
+function saveSettings() {
+  S = Object.assign({}, T());
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S)); } catch (e) {}
+}
 
 let toastTimer;
 function toast(msg, ms = 2600) {
@@ -245,7 +250,7 @@ async function addFiles(fileList) {
   }
   const firstNew = state.items.length;
   for (const file of files) {
-    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, stickers: [], error: null };
+    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: Object.assign({}, S), stickers: [], error: null };
     try {
       const d = await decodeImage(file);
       item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
@@ -295,7 +300,6 @@ function removeSticker(id) {
   if (!it) return;
   const i = it.stickers.findIndex(s => s.id === id);
   if (i < 0) return;
-  freeCanvas(it.stickers[i].src);
   it.stickers.splice(i, 1);
   if (state.sel && state.sel.id === id) state.sel = null;
   invalidate();
@@ -317,7 +321,6 @@ function makeThumb(item) {
 
 function freeItem(it) {
   freeCanvas(it.prev); freeCanvas(it.thumb);
-  for (const s of it.stickers) freeCanvas(s.src);
 }
 
 function removeItem(id) {
@@ -357,7 +360,7 @@ async function renderJpeg(item, onProgress) {
   let layer = null, c = null;
   try {
     const W = d.img.naturalWidth, H = d.img.naturalHeight;
-    layer = watermarkLayer(W, H, S, colorSpace);
+    layer = watermarkLayer(W, H, item.t, colorSpace);
     const stripH = Math.max(8, Math.min(H, Math.floor(STRIP / W / 8) * 8));
     c = makeCanvas(W, stripH);
     const ctx = ctx2d(c, colorSpace, { willReadFrequently: true });
@@ -371,7 +374,7 @@ async function renderJpeg(item, onProgress) {
         drawStickers(ctx, W, H, item.stickers);
         ctx.restore();
       }
-      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) compositeLayer(ctx, layer, S, y);
+      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) compositeLayer(ctx, layer, item.t, y);
       enc.addRows(ctx.getImageData(0, 0, W, h, { colorSpace }).data, h);
       if (onProgress) onProgress((y + h) / H);
       await tick();
@@ -394,7 +397,7 @@ async function renderPng(item) {
   ctx.drawImage(d.img, 0, 0, c.width, c.height);
   releaseImage(d);
   drawStickers(ctx, c.width, c.height, item.stickers);
-  drawWatermark(ctx, c.width, c.height, S);
+  drawWatermark(ctx, c.width, c.height, item.t);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   freeCanvas(c);
   if (!blob) throw new Error('照片太大，手機記憶體不夠');
@@ -402,7 +405,7 @@ async function renderPng(item) {
   return new File([blob], `${baseName}_wm.png`, { type: 'image/png', lastModified: item.file.lastModified || Date.now() });
 }
 
-const hasContent = it => !!S.text.trim() || it.stickers.length > 0;
+const hasContent = it => !!(it.t.text || '').trim() || it.stickers.length > 0;
 
 async function processAll() {
   if (state.busy) return;
@@ -467,9 +470,14 @@ function render() {
   const okItems = state.items.filter(it => !it.error);
   $('#sub').textContent = has ? `已選 ${state.items.length}／${MAX_FILES} 張，只在這支手機處理` : '只在這支手機處理，不會上傳';
   if (!has) return;
+  const cur = state.items[state.cur];
+  if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
   renderThumbs();
   drawPreview();
-  const cur = state.items[state.cur];
+  const others = state.items.filter(it => it !== cur && !it.error).length;
+  $('#applyRow').hidden = !others || !cur || !!cur.error || state.busy;
+  $('#editing').textContent = `正在編輯第 ${state.cur + 1} 張，其他張不受影響`;
+  $('#apply').textContent = `套用到其他 ${others} 張`;
   const selSticker = state.sel && state.sel.type === 'sticker';
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
@@ -532,7 +540,7 @@ function hitSticker(s, p, W, H, tol) {
   return Math.abs(lx) <= g.hw + tol && Math.abs(ly) <= g.hh + tol;
 }
 function textBox(W, H) {
-  const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, S);
+  const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, T());
   return L;
 }
 
@@ -551,7 +559,7 @@ function drawPreview() {
   const ctx = ctx2d(cv);
   ctx.drawImage(it.prev, 0, 0);
   drawStickers(ctx, W, H, it.stickers);
-  drawWatermark(ctx, W, H, S);
+  drawWatermark(ctx, W, H, it.t);
   if (state.sel && !state.busy) drawSelection(ctx, it, W, H);
 }
 
@@ -634,7 +642,7 @@ function startPinch(it) {
   } else {
     const L = textBox(W, H);
     if (!L) { gesture = null; return; }
-    Object.assign(g, { size0: S.size, cx0: L.cx / W, cy0: L.cy / H });
+    Object.assign(g, { size0: T().size, cx0: L.cx / W, cy0: L.cy / H });
   }
   gesture = g;
   schedulePreview();
@@ -703,11 +711,11 @@ cv.addEventListener('pointermove', e => {
       g.s.cx = clamp(g.cx0 + (m.x - g.m0.x) / W, 0, 1);
       g.s.cy = clamp(g.cy0 + (m.y - g.m0.y) / H, 0, 1);
     } else {
-      S.size = Math.round(clamp(g.size0 * scale, 2, 15) * 2) / 2;
-      S.pos = 'custom';
-      S.cx = clamp(g.cx0 + (m.x - g.m0.x) / W, 0, 1);
-      S.cy = clamp(g.cy0 + (m.y - g.m0.y) / H, 0, 1);
-      $('#size').value = S.size; syncOutputs();
+      T().size = Math.round(clamp(g.size0 * scale, 2, 15) * 2) / 2;
+      T().pos = 'custom';
+      T().cx = clamp(g.cx0 + (m.x - g.m0.x) / W, 0, 1);
+      T().cy = clamp(g.cy0 + (m.y - g.m0.y) / H, 0, 1);
+      $('#size').value = T().size; syncOutputs();
     }
     changed();
   } else if (gesture.mode === 'rotate') {
@@ -723,9 +731,9 @@ cv.addEventListener('pointermove', e => {
       g.s.cx = clamp((p.x - g.offX) / W, 0, 1);
       g.s.cy = clamp((p.y - g.offY) / H, 0, 1);
     } else {
-      S.pos = 'custom';
-      S.cx = clamp((p.x - g.offX) / W, 0, 1);
-      S.cy = clamp((p.y - g.offY) / H, 0, 1);
+      T().pos = 'custom';
+      T().cx = clamp((p.x - g.offX) / W, 0, 1);
+      T().cy = clamp((p.y - g.offY) / H, 0, 1);
       syncOutputs();
     }
     changed();
@@ -746,6 +754,43 @@ cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
 window.addEventListener('resize', schedulePreview);
 
+/* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
+function openApplySheet() {
+  const cur = state.items[state.cur];
+  if (!cur || state.busy) return;
+  const n = state.items.filter(it => it !== cur && !it.error).length;
+  if (!n) return;
+  $('#sheetTitle').textContent = `把第 ${state.cur + 1} 張的設定套用到其他 ${n} 張`;
+  const hasSt = cur.stickers.length > 0;
+  $('#sheetAll').hidden = !hasSt;
+  $('#sheetText').textContent = hasSt ? '只套用文字' : '套用文字';
+  $('#sheetText').classList.toggle('alt', hasSt);
+  $('#sheetDesc').textContent = hasSt ? '其他照片原本的文字（選第一個的話連圖片）會被換掉。套用後每張還是可以各自調整。' : '其他照片原本的文字會被換掉。套用後每張還是可以各自調整。';
+  $('#sheet').hidden = false;
+}
+function closeSheet() { $('#sheet').hidden = true; }
+
+function applyToOthers(withStickers) {
+  const src = state.items[state.cur];
+  if (!src) return;
+  const srcShort = Math.min(src.w, src.h) || 1;
+  let n = 0;
+  for (const it of state.items) {
+    if (it === src || it.error) continue;
+    it.t = Object.assign({}, src.t);
+    if (withStickers) {
+      // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
+      const short = Math.min(it.w, it.h) || 1;
+      it.stickers = src.stickers.map(st => Object.assign({}, st, { id: nextId++, w: st.w * src.w / srcShort * short / (it.w || 1) }));
+    }
+    n++;
+  }
+  closeSheet();
+  invalidate();
+  render();
+  toast(`已套用到其他 ${n} 張，每張還是可以各自調整`);
+}
+
 /* ---------- 設定 ---------- */
 function onSettingChange() {
   saveSettings();
@@ -755,59 +800,66 @@ function onSettingChange() {
 }
 
 function syncOutputs() {
-  $('#sizeOut').textContent = S.size;
-  $('#opacityOut').textContent = `${S.opacity}%`;
-  document.querySelectorAll('.sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === S.color));
+  $('#sizeOut').textContent = T().size;
+  $('#opacityOut').textContent = `${T().opacity}%`;
+  document.querySelectorAll('.sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === T().color));
   const custom = $('.sw.custom');
-  const isCustom = !COLORS.includes(S.color);
+  const isCustom = !COLORS.includes(T().color);
   custom.classList.toggle('on', isCustom);
-  custom.style.background = isCustom ? S.color : '';
-  custom.style.color = isCustom ? (luminance(S.color) > 0.5 ? '#0b1020' : '#fff') : '';
-  document.querySelectorAll('.grid9 button').forEach(b => b.classList.toggle('on', b.dataset.p === S.pos));
-  document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === S.style));
-  $('#posHint').textContent = S.pos === 'custom' ? '目前是你拖曳的位置' : '也可以直接在照片上拖曳文字';
+  custom.style.background = isCustom ? T().color : '';
+  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#0b1020' : '#fff') : '';
+  document.querySelectorAll('.grid9 button').forEach(b => b.classList.toggle('on', b.dataset.p === T().pos));
+  document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === T().style));
+  $('#posHint').textContent = T().pos === 'custom' ? '目前是你拖曳的位置' : '也可以直接在照片上拖曳文字';
+}
+
+// 換到別張照片時，把那張的設定放進輸入框和滑桿
+let controlsFor = null;
+function loadControls() {
+  const t = T();
+  $('#text').value = t.text;
+  $('#size').value = t.size;
+  $('#opacity').value = t.opacity;
+  $('#shadow').checked = t.shadow;
+  syncOutputs();
 }
 
 function buildControls() {
-  $('#text').value = S.text;
-  $('#size').value = S.size;
-  $('#opacity').value = S.opacity;
-  $('#shadow').checked = S.shadow;
   const chips = $('#styles');
   for (const st of STYLES) {
     const b = document.createElement('button');
     b.className = `chip st-${st.id}`; b.dataset.s = st.id;
     b.innerHTML = `<span class="sample">Aa字</span><span class="nm">${st.name}</span>`;
-    b.addEventListener('click', () => { S.style = st.id; onSettingChange(); });
+    b.addEventListener('click', () => { T().style = st.id; onSettingChange(); });
     chips.appendChild(b);
   }
   const sw = $('#swatches');
   for (const c of COLORS) {
     const b = document.createElement('button');
     b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', `顏色 ${c}`);
-    b.addEventListener('click', () => { S.color = c; onSettingChange(); });
+    b.addEventListener('click', () => { T().color = c; onSettingChange(); });
     sw.appendChild(b);
   }
   const lab = document.createElement('label');
   lab.className = 'sw custom'; lab.setAttribute('aria-label', '自己選顏色');
   lab.innerHTML = `${IC.drop}<input type="color">`;
   const ci = lab.querySelector('input');
-  ci.value = COLORS.includes(S.color) ? '#ff9500' : S.color;
-  ci.addEventListener('input', () => { S.color = ci.value.toLowerCase(); onSettingChange(); });
+  ci.value = COLORS.includes(T().color) ? '#ff9500' : T().color;
+  ci.addEventListener('input', () => { T().color = ci.value.toLowerCase(); onSettingChange(); });
   sw.appendChild(lab);
   const g = $('#grid9');
   for (const p of POSITIONS) {
     const b = document.createElement('button');
     b.dataset.p = p; b.innerHTML = '<i></i>'; b.setAttribute('aria-label', POS_NAMES[p]);
-    b.addEventListener('click', () => { S.pos = p; onSettingChange(); });
+    b.addEventListener('click', () => { T().pos = p; onSettingChange(); });
     g.appendChild(b);
   }
-  $('#text').addEventListener('input', e => { S.text = e.target.value; onSettingChange(); });
+  $('#text').addEventListener('input', e => { T().text = e.target.value; onSettingChange(); });
   $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-  $('#size').addEventListener('input', e => { S.size = +e.target.value; onSettingChange(); });
-  $('#opacity').addEventListener('input', e => { S.opacity = +e.target.value; onSettingChange(); });
-  $('#shadow').addEventListener('change', e => { S.shadow = e.target.checked; onSettingChange(); });
-  syncOutputs();
+  $('#size').addEventListener('input', e => { T().size = +e.target.value; onSettingChange(); });
+  $('#opacity').addEventListener('input', e => { T().opacity = +e.target.value; onSettingChange(); });
+  $('#shadow').addEventListener('change', e => { T().shadow = e.target.checked; onSettingChange(); });
+  loadControls();
 }
 
 function pick() { if (!state.busy) $('#file').click(); }
@@ -824,14 +876,19 @@ $('#stickerFile').addEventListener('change', async e => {
 });
 $('#delSticker').addEventListener('click', () => { if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id); });
 $('#clear').addEventListener('click', clearAll);
+$('#apply').addEventListener('click', openApplySheet);
+$('#sheetAll').addEventListener('click', () => applyToOthers(true));
+$('#sheetText').addEventListener('click', () => applyToOthers(false));
+$('#sheetCancel').addEventListener('click', closeSheet);
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 $('#go').addEventListener('click', () => { if (state.results) saveResults(); else processAll(); });
 buildControls();
 render();
 
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
-  addFiles, addStickers, processAll, state, get settings() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, onSettingChange, render,
+  addFiles, addStickers, processAll, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
+  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers,
 };
 
 /* ---------- 離線與自動更新 ---------- */

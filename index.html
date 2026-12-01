@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261201-220340">
+<meta name="app-version" content="20261201-220931">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -47,6 +47,10 @@
       <span class="hint" id="stickHint"></span>
     </div>
     <div class="thumbs" id="thumbs"></div>
+    <div class="applyrow" id="applyRow" hidden>
+      <span class="hint" id="editing"></span>
+      <button class="sec" id="apply"></button>
+    </div>
 
     <div class="card settings">
       <label class="row text">
@@ -92,6 +96,15 @@
 
 <input type="file" id="file" class="vh" accept="image/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
+<div id="sheet" class="sheet-bg" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <p class="sheet-t" id="sheetTitle"></p>
+    <p class="sheet-d" id="sheetDesc"></p>
+    <button class="sheet-b" id="sheetAll">文字和圖片都套用</button>
+    <button class="sheet-b" id="sheetText">只套用文字</button>
+    <button class="sheet-b cancel" id="sheetCancel">取消</button>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/jpeg-encoder.js"></script>

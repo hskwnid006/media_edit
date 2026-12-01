@@ -59,6 +59,20 @@ main{max-width:640px;margin:0 auto;padding:4px var(--gut) calc(130px + env(safe-
 .th .badge{position:absolute;left:4px;bottom:4px;width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
 .th .badge .ic{width:12px;height:12px;stroke-width:2.6}
 
+/* 正在編輯哪一張＋套用到其他張 */
+.applyrow{display:flex;align-items:center;gap:10px;padding:6px 0 2px}
+.applyrow .hint{font-size:12.5px;line-height:1.35}
+
+/* 從下面跳出來的選單（背景暗色一次出現，不做淡入：iPhone 狀態列才不會變色） */
+.sheet-bg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:640px;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.sheet-t{margin:0 4px 6px;font-size:17px;font-weight:700}
+.sheet-d{margin:0 4px 16px;font-size:13.5px;color:var(--mut)}
+.sheet-b{display:block;width:100%;min-height:50px;margin-top:8px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:16px;font-weight:600}
+.sheet-b.alt{background:var(--soft);color:var(--acc-t)}
+.sheet-b.cancel{background:transparent;color:var(--mut);margin-top:4px}
+
 /* 設定 */
 .settings{margin-top:10px;padding:2px 16px}
 .row{display:flex;align-items:center;gap:12px;min-height:54px;padding:8px 0;border-bottom:1px solid var(--line)}
