@@ -47,6 +47,7 @@ const state = {
   pendingReload: false,
   loading: 0,     // 還在讀的照片張數（顯示灰色骨架）
   tab: 'text',    // 面板目前的分頁：text／img／apply
+  pullFrom: null, // 「從其他張套用」選中的那張照片 id
 };
 let nextId = 1;
 
@@ -639,6 +640,7 @@ function renderInner() {
   at.style.flex = '1';
   at.textContent = hasSt ? '只有文字' : '套用文字';
   at.disabled = !others || !hasTx || state.busy;
+  renderPull(cur, others);
   // 儲存列
   const go = $('#go');
   $('#prog').hidden = !state.busy;
@@ -665,6 +667,43 @@ function renderInner() {
   all.hidden = !multi;
   all.disabled = !allN;
   all.textContent = allDone ? `全部存到相簿（${allN}）` : `完成編輯全部（${allN}）`;
+}
+
+// 套用分頁下半部：從其他張套用到這張（先點要從哪一張拿）
+function renderPull(cur, others) {
+  $('#pullSec').hidden = !others;
+  if (!others) return;
+  const candidates = state.items.filter(it => it !== cur && !it.error);
+  if (!candidates.some(it => it.id === state.pullFrom)) state.pullFrom = null;
+  const box = $('#pullThumbs');
+  box.textContent = '';
+  for (const it of candidates) {
+    const b = document.createElement('button');
+    const usable = hasText(it) || it.stickers.length > 0;
+    b.className = 'pth' + (it.id === state.pullFrom ? ' on' : '');
+    b.disabled = !usable || state.busy;
+    b.setAttribute('aria-label', `從第 ${state.items.indexOf(it) + 1} 張`);
+    const c = makeCanvas(it.thumb.width, it.thumb.height);
+    c.getContext('2d').drawImage(it.thumb, 0, 0);
+    b.appendChild(c);
+    b.insertAdjacentHTML('beforeend', `<span class="n mono">${String(state.items.indexOf(it) + 1).padStart(2, '0')}</span>`);
+    b.addEventListener('click', () => { state.pullFrom = state.pullFrom === it.id ? null : it.id; render(); });
+    box.appendChild(b);
+  }
+  const src = state.items.find(it => it.id === state.pullFrom);
+  const sTx = hasText(src), sSt = !!(src && src.stickers.length);
+  const what = sTx && sSt ? '文字和圖片' : sTx ? '文字' : sSt ? '圖片' : '';
+  $('#pullDesc').textContent = !candidates.some(it => hasText(it) || it.stickers.length)
+    ? '其他張都還沒有文字或圖片。'
+    : !src ? '點一張照片，把它的編輯套用到這張。'
+    : `把第 ${state.items.indexOf(src) + 1} 張的${what}套用到這張，這張原本的會被換掉。`;
+  $('#pullBtns').hidden = !src;
+  const pa = $('#pullAll'), pt = $('#pullText');
+  pa.hidden = !sSt;
+  pa.textContent = sTx ? '文字和圖片' : '套用圖片';
+  pa.disabled = state.busy;
+  pt.textContent = sSt ? '只有文字' : '套用文字';
+  pt.disabled = !sTx || state.busy;
 }
 
 // 圖片分頁：這張照片上的梗圖，點一下選取
@@ -697,7 +736,7 @@ function renderThumbs() {
     b.className = 'th' + (i === state.cur ? ' on' : '') + (it.error ? ' err' : '');
     b.setAttribute('aria-label', `第 ${i + 1} 張`);
     b.appendChild(it.thumb);
-    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; state.pending = null; render(); } });
+    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; state.pending = null; state.pullFrom = null; render(); } });
     if (it.result && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge" title="已做好">${IC.check}</span>`);
     if (!state.busy) {
       const x = document.createElement('span');
@@ -741,6 +780,20 @@ function textBox(W, H) {
   const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, T());
   return L;
 }
+// 文字選取框左上角的刪除鈕位置
+function textDelPos(L, k) { const pad = 6 * k; return { x: L.cx - L.boxW / 2 - pad, y: L.cy - L.boxH / 2 - pad }; }
+function drawDelBtn(ctx, x, y, r, k) {
+  ctx.fillStyle = '#E5735C'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
+  const q = r * 0.4;
+  ctx.beginPath(); ctx.moveTo(x - q, y - q); ctx.lineTo(x + q, y + q); ctx.moveTo(x + q, y - q); ctx.lineTo(x - q, y + q); ctx.stroke();
+}
+function deleteText() {
+  T().text = '';
+  $('#text').value = '';
+  state.sel = null;
+  onSettingChange();
+}
 
 function drawPreview() {
   const it = state.items[state.cur];
@@ -771,7 +824,13 @@ function drawSelection(ctx, it, W, H) {
   };
   if (state.sel.type === 'text') {
     const L = textBox(W, H);
-    if (L) { const pad = 6 * k; dashed(() => { ctx.beginPath(); ctx.rect(L.cx - L.boxW / 2 - pad, L.cy - L.boxH / 2 - pad, L.boxW + 2 * pad, L.boxH + 2 * pad); }); }
+    if (L) {
+      const pad = 6 * k;
+      dashed(() => { ctx.beginPath(); ctx.rect(L.cx - L.boxW / 2 - pad, L.cy - L.boxH / 2 - pad, L.boxW + 2 * pad, L.boxH + 2 * pad); });
+      ctx.setLineDash([]);
+      const d = textDelPos(L, k);
+      drawDelBtn(ctx, d.x, d.y, 13 * k, k);   // 左上：刪除文字
+    }
   } else {
     const s = it.stickers.find(x => x.id === state.sel.id);
     if (s) {
@@ -873,6 +932,7 @@ function hitAnything(p) {
   const W = cv.width, H = cv.height, k = cssScale(), tol = 10 * k, hr = 22 * k;
   const sel = state.sel && state.sel.type === 'sticker' ? it.stickers.find(x => x.id === state.sel.id) : null;
   if (sel) { const g = stickerGeom(sel, W, H); if (dist(p, g.del) <= hr || dist(p, g.rot) <= hr) return true; }
+  if (state.sel && state.sel.type === 'text') { const Lt = textBox(W, H); if (Lt && dist(p, textDelPos(Lt, k)) <= hr) return true; }
   const L = textBox(W, H);
   if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) return true;
   return it.stickers.some(s => hitSticker(s, p, W, H, tol));
@@ -898,6 +958,11 @@ cv.addEventListener('pointerdown', e => {
   if (pointers.size === 2) { startPinch(it); return; }
   if (pointers.size > 2) return;
   const W = cv.width, H = cv.height, k = cssScale(), tol = 10 * k, hr = 22 * k;
+  // 0. 選中的文字：左上刪除
+  if (state.sel && state.sel.type === 'text') {
+    const Lt = textBox(W, H);
+    if (Lt && dist(p, textDelPos(Lt, k)) <= hr) { pointers.delete(e.pointerId); deleteText(); return; }
+  }
   // 1. 選中的圖片：左上刪除、右下旋轉縮放
   if (state.sel && state.sel.type === 'sticker') {
     const s = it.stickers.find(x => x.id === state.sel.id);
@@ -1000,29 +1065,45 @@ cv.addEventListener('pointercancel', endPointer);
 window.addEventListener('resize', () => { if (bodyH > BODY_H) setBodyH(Math.min(bodyH, maxBodyH()), true); schedulePreview(); });
 
 /* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
-// mode：true＝文字和圖片（沒文字時只套用圖片）、false＝只有文字
+const hasText = it => !!(it && (it.t.text || '').trim());
+// 把 src 的編輯複製到 dst：withStickers＝文字和圖片（src 沒文字時只複製圖片，不清掉 dst 的字）、否則只有文字
+function copyEdit(src, dst, withStickers) {
+  if (hasText(src)) dst.t = Object.assign({}, src.t);
+  if (withStickers) {
+    // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
+    const srcShort = Math.min(src.w, src.h) || 1, short = Math.min(dst.w, dst.h) || 1;
+    dst.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, id: nextId++, w: st.w * src.w / srcShort * short / (dst.w || 1) }));
+  }
+  dst.result = null;
+}
+const canCopy = (src, withStickers) => withStickers ? (hasText(src) || src.stickers.length > 0) : hasText(src);
+
+// 把這張的編輯套用到其他張
 function applyToOthers(withStickers) {
   const src = state.items[state.cur];
-  if (!src) return;
-  const hasTx = !!(src.t.text || '').trim();
-  if (!withStickers && !hasTx) return;   // 沒文字不能套用文字
-  if (withStickers && !src.stickers.length && !hasTx) return;
-  const srcShort = Math.min(src.w, src.h) || 1;
+  if (!src || !canCopy(src, withStickers)) return;
   let n = 0;
   for (const it of state.items) {
     if (it === src || it.error) continue;
-    if (hasTx) it.t = Object.assign({}, src.t);   // 沒文字時不要把別張的字清掉
-    it.result = null;
-    if (withStickers) {
-      // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
-      const short = Math.min(it.w, it.h) || 1;
-      it.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, id: nextId++, w: st.w * src.w / srcShort * short / (it.w || 1) }));
-    }
+    copyEdit(src, it, withStickers);
     n++;
   }
   resetPending();
   render();
   toast(`已套用到其他 ${n} 張，每張還是可以各自調整`);
+}
+
+// 從其他張拿編輯過來，套用到這張
+function pullFrom(withStickers) {
+  const dst = state.items[state.cur];
+  const src = state.items.find(it => it.id === state.pullFrom);
+  if (!dst || !src || src === dst || !canCopy(src, withStickers)) return;
+  copyEdit(src, dst, withStickers);
+  controlsFor = null;   // 輸入框、滑桿換成新的設定
+  state.sel = null;
+  resetPending();
+  render();
+  toast(`已把第 ${state.items.indexOf(src) + 1} 張的${withStickers && src.stickers.length ? (hasText(src) ? '文字和圖片' : '圖片') : '文字'}套用到這張`);
 }
 
 /* ---------- 設定 ---------- */
@@ -1109,6 +1190,8 @@ $('#confirmCancel').addEventListener('click', () => { $('#confirm').hidden = tru
 $('#confirm').addEventListener('click', e => { if (e.target.id === 'confirm') $('#confirm').hidden = true; });
 $('#applyAll').addEventListener('click', () => applyToOthers(true));
 $('#applyText').addEventListener('click', () => applyToOthers(false));
+$('#pullAll').addEventListener('click', () => pullFrom(true));
+$('#pullText').addEventListener('click', () => pullFrom(false));
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
 
 /* ---------- 面板：跟著手指拉（往下收起看完整照片、往上打開），放開後順順地滑到定位 ----------
@@ -1191,7 +1274,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, pullFrom, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */

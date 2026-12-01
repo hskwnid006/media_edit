@@ -123,10 +123,18 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 
 /* 套用 */
 .panel[data-panel=apply] .lbl{padding-top:16px}
-.desc{margin:8px 0 18px;color:var(--s400);font-size:14.5px;line-height:1.6}
+.desc{margin:8px 0 14px;color:var(--s400);font-size:14px;line-height:1.55}
 .applybtns{display:flex;gap:10px}
 .applybtns .primary{flex:1}
 .outline.wide{flex:1}
+.applybtns .outline{min-height:44px;font-size:15px}
+.pullsec{margin-top:22px;padding-top:4px;border-top:1px solid var(--s900)}
+.pullthumbs{display:flex;gap:10px;flex-wrap:wrap;padding:0 0 14px}
+.pth{position:relative;width:52px;height:52px;border:0;border-radius:10px;padding:0;background:var(--s900);overflow:visible}
+.pth canvas{display:block;width:52px;height:52px;border-radius:10px}
+.pth .n{position:absolute;left:4px;bottom:3px;font-size:10px;color:var(--s50);text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.pth.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
+.pth:disabled canvas{opacity:.3}
 
 /* 儲存列（面板最下面） */
 .savebar{flex-shrink:0;padding:10px 22px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--s900);background:var(--s950)}

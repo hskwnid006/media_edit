@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261202-001531">
+<meta name="app-version" content="20261202-002332">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -86,6 +86,16 @@
         <div class="applybtns">
           <button class="outline wide" id="applyAll">文字和圖片</button>
           <button class="outline wide" id="applyText">只有文字</button>
+        </div>
+        <!-- 從其他張套用到這張 -->
+        <div class="pullsec" id="pullSec">
+          <p class="lbl">Copy from another</p>
+          <p class="desc" id="pullDesc"></p>
+          <div class="pullthumbs" id="pullThumbs"></div>
+          <div class="applybtns" id="pullBtns" hidden>
+            <button class="outline wide" id="pullAll">文字和圖片</button>
+            <button class="outline wide" id="pullText">只有文字</button>
+          </div>
         </div>
       </div>
     </div>
