@@ -587,7 +587,7 @@ function invalidate() {
 function resetPending() { state.results = null; state.pending = null; }
 
 // 畫面更新完，馬上量面板高度 → 照片區同一個畫格就跟著變（不用等 ResizeObserver）
-function render() { renderInner(); updateSheetH(); }
+function render() { renderInner(); measureTextNatural(); updateSheetH(); }
 // 面板高度 = 上面（橫槓＋縮圖）＋內容區（固定高度，收起時是 0）＋儲存列。用算的，不用量，拖曳和動畫時照片區才會跟面板完全同步
 function updateSheetH() {
   let h = 0;
@@ -645,7 +645,6 @@ function renderInner() {
   const ready = !!state.pending;
   $('#btns').hidden = state.busy || ready;
   $('#readyBtns').hidden = !(state.busy || ready);
-  $('#cancelReady').hidden = state.busy;
   if (state.busy) { go.disabled = true; return; }
   if (ready) {
     const n = state.pending.length;
@@ -698,7 +697,7 @@ function renderThumbs() {
     b.className = 'th' + (i === state.cur ? ' on' : '') + (it.error ? ' err' : '');
     b.setAttribute('aria-label', `第 ${i + 1} 張`);
     b.appendChild(it.thumb);
-    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; render(); } });
+    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; state.pending = null; render(); } });
     if (it.result && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge" title="已做好">${IC.check}</span>`);
     if (!state.busy) {
       const x = document.createElement('span');
@@ -798,12 +797,21 @@ function drawSelection(ctx, it, W, H) {
 
 const BODY_H = 220;     // 面板內容區的一般高度（跟「圖片」分頁一樣高）
 const MIN_PHOTO = 120;  // 面板拉到最高時，照片區至少留這麼高（從左上「1 / 3」下面算起）
-// 面板最高能拉到多高：螢幕扣掉上面的小按鈕、照片最小高度、縮圖和儲存列
-function maxBodyH() {
+// 面板最高一段：剛好讓「文字」分頁的選項全部看得到（下面不留多餘空白）；螢幕太小時，最多到照片只剩一小塊
+let textNaturalH = 340;   // 文字分頁內容的實際高度（在畫面上量）
+function measureTextNatural() {
+  const pn = $('[data-panel=text]');
+  if ($('#work').hidden || pn.hidden) return;
+  textNaturalH = $('.tabs').offsetHeight + pn.offsetHeight;
+}
+function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  const avail = window.innerHeight - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight);
-  return Math.max(BODY_H, Math.round(avail));
+  return Math.round(window.innerHeight - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
+}
+function maxBodyH() {
+  measureTextNatural();
+  return Math.max(BODY_H, Math.min(textNaturalH, screenMaxBodyH()));
 }
 let bodyH = BODY_H;
 let rafPending = false;
@@ -1176,7 +1184,6 @@ if (window.visualViewport) {
 $('#saveOne').addEventListener('click', () => save('one'));
 $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
-$('#cancelReady').addEventListener('click', () => { state.pending = null; render(); });
 buildControls();
 setBodyH(BODY_H, false);
 render();
