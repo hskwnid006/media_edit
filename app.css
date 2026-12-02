@@ -323,3 +323,5 @@ input[type=range]::-moz-range-thumb{background:#fff}
 #collage .pagefoot{padding-top:10px}
 #collage .pagefoot .btns .outline{flex:0 0 42%}
 body.col-busy .coltools{pointer-events:none;opacity:.45}
+/* 拼貼選照片用的元件：平常藏在畫面外；要選的時候（透明地）移到「＋」的位置，iPhone 的選單才會從那裡長出來 */
+#colFile{border-radius:22px;pointer-events:none}

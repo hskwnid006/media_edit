@@ -195,7 +195,22 @@ async function colAddFiles(fileList, at) {
   col.sel = -1;
   colChanged();
 }
-function colPick(i) { if (col.busy) return; col.pickFor = i; $('#colFile').click(); }
+// 選照片。iPhone 的選單（照片圖庫／拍照／選擇檔案）會從「選檔案的元件」的位置長出來；
+// 那個元件原本藏在畫面外，iPhone 就在手指點的地方畫一個很大的圓（2026/12/02 使用者回報）。
+// 所以先把它（透明的）移到「＋」或按鈕的位置、大小跟按鈕差不多，選單就像從那裡長出來；選完再藏回去。
+function colPick(i, anchor) {
+  if (col.busy) return;
+  col.pickFor = i;
+  const f = $('#colFile');
+  let box = anchor ? anchor.getBoundingClientRect() : null;
+  if (!box) {
+    const r = colRects(colCv.width, colCv.height)[i], b = colCv.getBoundingClientRect(), k = b.width / colCv.width;
+    if (r) { const cx = b.left + (r.x + r.w / 2) * k, cy = b.top + (r.y + r.h / 2) * k; box = { left: cx - 22, top: cy - 22, width: 44, height: 44 }; }
+  }
+  if (box) Object.assign(f.style, { left: `${Math.round(box.left + window.scrollX)}px`, top: `${Math.round(box.top + window.scrollY)}px`, width: `${Math.round(box.width)}px`, height: `${Math.round(box.height)}px` });
+  f.click();
+}
+function colPickDone() { const f = $('#colFile'); f.style.left = f.style.top = f.style.width = f.style.height = ''; }
 function colRemove(i) {
   const s = col.slots[i];
   if (!s) return;
@@ -346,6 +361,21 @@ async function colToEditor() {
   const f = col.result;
   showPage('main');
   await addFiles([f]);
+  const it = state.items.find(x => x.file === f);
+  state.fromCollage = it ? it.id : null;
+  render();
+}
+// 從編輯頁回到拼貼頁：把剛剛送過去的那張從編輯頁拿掉（加了東西會先問），拼貼的照片和設定都還在
+async function colBackFromEditor() {
+  if (state.busy) return;
+  const it = state.items.find(x => x.id === state.fromCollage);
+  if (it && hasContent(it) && !await ask({ t: '回到拼貼？', d: '這張拼貼上加的文字、簽名和圖片不會留下來。', ok: '回到拼貼', danger: true })) return;
+  pauseVideo();
+  if (it) removeItem(it.id);
+  state.fromCollage = null;
+  showPage('collage');
+  renderCollage();
+  requestAnimationFrame(sizeCollage);
 }
 
 /* ---------- 開關頁面、按鈕 ---------- */
@@ -384,8 +414,12 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
   ci.value = COLLAGE_COLORS.includes(col.color) ? '#ff9500' : col.color;
   ci.addEventListener('input', () => { col.color = ci.value.toLowerCase(); colChanged(true); });
   sw.appendChild(lab);
-  $('#colFile').addEventListener('change', async e => { const at = col.pickFor; col.pickFor = -1; await colAddFiles(e.target.files, at); e.target.value = ''; });
-  $('#colSwap').addEventListener('click', () => { if (col.sel >= 0) colPick(col.sel); });
+  $('#colFile').addEventListener('change', async e => { colPickDone(); const at = col.pickFor; col.pickFor = -1; await colAddFiles(e.target.files, at); e.target.value = ''; });
+  $('#colFile').addEventListener('cancel', colPickDone);
+  $('#colSwap').addEventListener('click', e => { if (col.sel >= 0) colPick(col.sel, e.currentTarget); });
+  // 編輯頁左上的「返回拼貼」（這張是從拼貼送過去的才會出現）
+  $('#backCol').innerHTML = IC_SIG.back;
+  $('#backCol').addEventListener('click', colBackFromEditor);
   $('#colRemove').addEventListener('click', () => { if (col.sel >= 0) colRemove(col.sel); });
   $('#colMake').addEventListener('click', colMake);
   $('#colSave').addEventListener('click', () => { if (col.result) shareFiles([col.result]); });
@@ -396,4 +430,4 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
 })();
 
 // 給自動測試用
-window.__col = { col, COLLAGE_LAYOUTS, colRects, colCrop, colAddFiles, colMake, colRemove, renderCollage, openCollage, colToEditor };
+window.__col = { col, colBackFromEditor, colPick, COLLAGE_LAYOUTS, colRects, colCrop, colAddFiles, colMake, colRemove, renderCollage, openCollage, colToEditor };

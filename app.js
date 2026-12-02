@@ -51,6 +51,7 @@ const state = {
   tab: 'text',    // 面板目前的分頁：text／sig／img／apply
   page: 'main',   // 目前的頁面：main（首頁或編輯）／sigs（我的簽名）／draw（畫簽名），後兩個在 sign.js
   pullFrom: null, // 「從其他張套用」選中的那張照片 id
+  fromCollage: null,   // 從拼貼頁送過來的那張照片的 id（編輯頁左上會多一顆「返回拼貼」）
 };
 let nextId = 1;
 
@@ -636,6 +637,7 @@ function renderInner() {
   document.body.classList.toggle('page-draw', state.page === 'draw');   // 畫簽名、我的簽名可以橫著用
   document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
+  $('#backCol').hidden = $('#home').hidden || !state.items.some(it => it.id === state.fromCollage);   // 有從拼貼送來的那張才顯示
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
