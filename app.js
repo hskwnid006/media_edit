@@ -414,7 +414,7 @@ function makeThumb(item) {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
   const ctx = ctx2d(c);
-  ctx.fillStyle = '#191A1B'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#E8E8ED'; ctx.fillRect(0, 0, c.width, c.height);
   if (item.prev) {
     const p = item.prev, s = Math.min(p.width, p.height);
     ctx.drawImage(p, (p.width - s) / 2, (p.height - s) / 2, s, s, 0, 0, c.width, c.height);
@@ -830,8 +830,8 @@ function drawPreview() {
   if (!it || !it.prev) {
     cv.width = 300; cv.height = 200;
     const ctx = ctx2d(cv);
-    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 300, 200);
-    ctx.fillStyle = '#8A8F98'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F5F5F7'; ctx.fillRect(0, 0, 300, 200);
+    ctx.fillStyle = '#6E6E73'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(it && it.error ? it.error : '', 150, 100);
     return;
   }
@@ -874,8 +874,8 @@ function drawSelection(ctx, it, W, H) {
       const q = r * 0.4;
       ctx.beginPath(); ctx.moveTo(g.del.x - q, g.del.y - q); ctx.lineTo(g.del.x + q, g.del.y + q); ctx.moveTo(g.del.x + q, g.del.y - q); ctx.lineTo(g.del.x - q, g.del.y + q); ctx.stroke();
       // 右下：旋轉＋縮放
-      ctx.fillStyle = '#F7F8F8'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#010102'; ctx.lineWidth = 2 * k;
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#1D1D1F'; ctx.lineWidth = 2 * k;
       ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r * 0.48, -Math.PI * 0.9, Math.PI * 0.55); ctx.stroke();
       const ea = Math.PI * 0.55, ex = g.rot.x + Math.cos(ea) * r * 0.48, ey = g.rot.y + Math.sin(ea) * r * 0.48;
       ctx.beginPath(); ctx.moveTo(ex - r * 0.32, ey - r * 0.05); ctx.lineTo(ex, ey); ctx.lineTo(ex + r * 0.05, ey - r * 0.34); ctx.stroke();
