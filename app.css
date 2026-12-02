@@ -306,3 +306,6 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .addtext .ic{width:14px;height:14px}
 .addtext:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .addtext:active{background:#E8F0FA}
+/* 剛打開的不到一秒先不顯示（等量好畫面高度）；萬一程式沒跑起來，1.5 秒後也會自己顯示 */
+html.boot body{opacity:0;animation:bootshow 0s 1.5s forwards}
+@keyframes bootshow{to{opacity:1}}

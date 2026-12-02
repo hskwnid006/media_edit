@@ -951,7 +951,7 @@ function measureTextNatural() {
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  return Math.round(window.innerHeight + shortPx + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight);
+  return Math.round(fullH() + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight);
 }
 function maxBodyH() {
   measureTextNatural();
@@ -1379,8 +1379,9 @@ if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
     // 鍵盤蓋住多少（從 body 最底下算起）。body 比網頁高 shortPx（見下面），所以要加回去；用 pageTop 是因為區塊都是 absolute（跟著頁面，不是跟著視窗）
-    const up = window.innerHeight - vv.height > 80;
-    kbNow = up ? Math.max(0, window.innerHeight + shortPx - vv.pageTop - vv.height) : 0;
+    const full = fullH();
+    const up = full - vv.height > 80;
+    kbNow = up ? Math.max(0, full - vv.pageTop - vv.height) : 0;
     if (!up && (window.scrollY || vv.pageTop)) window.scrollTo(0, 0);   // 鍵盤收起來：頁面不該停在捲動過的位置
     setKbVars();
     updateSheetH();
@@ -1399,10 +1400,15 @@ function isHomeScreenApp() {
   const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
   return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
 }
-// 網頁比螢幕矮多少（只看：主畫面 App、直的）。正常是 0。iPhone 的 innerHeight 不會因為鍵盤改變，所以不用管鍵盤
+// 整個版面的高度（body；補回去之後就是整個螢幕）
+function fullH() { return document.body.clientHeight || window.innerHeight; }
+// 網頁比螢幕矮多少（只看：主畫面 App、直的）。正常是 0。
+// 不能用 innerHeight 量：把頁面拉高之後，iPhone 回報的 innerHeight 會跟著變成整個螢幕（2026/12/02 實測），
+// 一看「不少了」就把補的拿掉，又變矮、又補回去……畫面就一直跳。所以改量「原本的網頁高度」＝ html 的高度 − 已經補的。
 function viewportShort() {
-  if (!isHomeScreenApp() || !screen.height || window.innerHeight <= window.innerWidth) return 0;
-  const d = Math.round(screen.height - window.innerHeight);
+  if (!isHomeScreenApp() || !screen.height || screen.height <= screen.width || window.innerWidth > window.innerHeight) return 0;
+  const base = Math.round(document.documentElement.getBoundingClientRect().height) - shortPx;
+  const d = Math.round(screen.height - base);
   return d >= 20 && d <= 140 ? d : 0;
 }
 function checkViewport() {
@@ -1417,6 +1423,18 @@ function checkViewport() {
   if (!kbNow && window.scrollY) window.scrollTo(0, 0);
 }
 function recheckViewport() { checkViewport(); setTimeout(checkViewport, 80); setTimeout(checkViewport, 400); setTimeout(checkViewport, 1200); }
+// 剛打開：iPhone 不到一秒就會把高度算短，這段時間先不顯示畫面（index.html 的 html.boot），量好、補好才顯示，就不會看到畫面跳一下
+(() => {
+  const de = document.documentElement, t0 = Date.now();
+  const show = () => de.classList.remove('boot');
+  if (!isHomeScreenApp()) { show(); return; }
+  const tick = () => {
+    checkViewport();
+    if (shortPx || Date.now() - t0 > 900) { show(); return; }
+    setTimeout(tick, 50);
+  };
+  tick();
+})();
 // 高度會變的時機：剛打開（不到一秒就變矮）、選完照片、切回 App、轉向
 window.addEventListener('pageshow', recheckViewport);
 window.addEventListener('focus', recheckViewport);
