@@ -218,6 +218,8 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .pagefoot .primary{width:100%}
 .siggrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:12px}
 .sigcard{background:var(--s950);border-radius:16px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--s900)}
+.sigpv{display:block;width:100%;border:0;padding:0;background:none}
+.sigpv:active{background:var(--s900)}
 .sigcard canvas{display:block;width:100%;aspect-ratio:16/10}
 .sigacts{display:flex;border-top:1px solid var(--s900)}
 .sigacts button{flex:1;height:40px;border:0;background:none;color:var(--s300);font-size:14px}

@@ -219,7 +219,12 @@ function renderSigs() {
   for (const s of sig.list) {
     const card = document.createElement('div');
     card.className = 'sigcard';
-    card.appendChild(sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK));
+    // 點預覽也可以編輯
+    const pv = document.createElement('button');
+    pv.className = 'sigpv'; pv.setAttribute('aria-label', '編輯這個簽名');
+    pv.appendChild(sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK));
+    pv.addEventListener('click', () => openDraw('home', s));
+    card.appendChild(pv);
     const acts = document.createElement('div');
     acts.className = 'sigacts';
     const ed = document.createElement('button'); ed.textContent = '編輯';
