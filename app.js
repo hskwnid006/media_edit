@@ -329,14 +329,15 @@ const isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif
 const isMedia = f => isImage(f) || isVideoFile(f);   // 照片或影片（影片的部分在 video.js）
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 量詞：照片「張」、影片「支」、混在一起「個」
-const unitOf = list => list.every(it => it.kind === 'video') ? '支' : list.some(it => it.kind === 'video') ? '個' : '張';
+const unitOf = list => list.length && list.every(it => it.kind === 'video') ? '支' : list.some(it => it.kind === 'video') ? '個' : '張';
+const unitOne = it => (it && it.kind === 'video' ? '支' : '張');   // 這「張」照片／這「支」影片
 
 async function addFiles(fileList) {
   let files = Array.from(fileList || []).filter(isMedia);
   const room = MAX_FILES - state.items.length;
   if (!files.length) return;
   if (files.length > room) {
-    toast(room > 0 ? `最多 ${MAX_FILES} 張，只加了前 ${room} 張` : `最多 ${MAX_FILES} 張`);
+    toast(room > 0 ? `最多 ${MAX_FILES} 個，只加了前 ${room} 個` : `最多 ${MAX_FILES} 個`);
     files = files.slice(0, Math.max(0, room));
   }
   const firstNew = state.items.length;
@@ -534,7 +535,7 @@ async function renderItems(items, force) {
   }
   setProgress(todo.length, todo.length, 0);
   state.busy = false;
-  if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
+  if (failed) toast(`有 ${failed} 個沒做成功（可能檔案太大）`);
   else toastDone(todo.length > 1 ? `${todo.length} ${unitOf(todo)}都做好了` : '做好了');
 }
 
@@ -645,9 +646,10 @@ function renderInner() {
   const hasSt = !!(cur && cur.stickers.length);
   const hasTx = !!(cur && (cur.t.text || '').trim());
   const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
-  $('#applyDesc').textContent = !others ? '只有一張照片。多選幾張之後，可以把這張的設定複製過去。'
-    : !what ? '這張還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他張。'
-    : `把當前這張的${what}套用到其他 ${others} 張，原本的會被換掉。套用後每張還是可以各自調整。`;
+  const U = unitOne(cur), ou = unitOf(state.items.filter(it => it !== cur && !it.error));
+  $('#applyDesc').textContent = !others ? `只選了一個。多選幾個照片或影片之後，可以把這${U}的設定複製過去。`
+    : !what ? `這${U}還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他${ou}。`
+    : `把當前這${U}的${what}套用到其他 ${others} ${ou}，原本的會被換掉。套用後每${ou}還是可以各自調整。`;
   // 第一個按鈕：有圖片時出現（有字＝文字和圖片，沒字＝只套用圖片）；第二個按鈕：只套用文字（沒字就反灰）
   const aa = $('#applyAll'), at = $('#applyText');
   aa.hidden = !hasSt;
@@ -700,7 +702,7 @@ function renderPull(cur, others) {
     const usable = hasText(it) || it.stickers.length > 0;
     b.className = 'pth' + (it.id === state.pullFrom ? ' on' : '');
     b.disabled = !usable || state.busy;
-    b.setAttribute('aria-label', `從第 ${state.items.indexOf(it) + 1} 張`);
+    b.setAttribute('aria-label', `從第 ${state.items.indexOf(it) + 1} ${unitOne(it)}`);
     const c = makeCanvas(it.thumb.width, it.thumb.height);
     c.getContext('2d').drawImage(it.thumb, 0, 0);
     b.appendChild(c);
@@ -712,9 +714,9 @@ function renderPull(cur, others) {
   const sTx = hasText(src), sSt = !!(src && src.stickers.length);
   const what = sTx && sSt ? '文字和圖片' : sTx ? '文字' : sSt ? '圖片' : '';
   $('#pullDesc').textContent = !candidates.some(it => hasText(it) || it.stickers.length)
-    ? '其他張都還沒有文字或圖片。'
-    : !src ? '點一張照片，把它的編輯套用到這張。'
-    : `把第 ${state.items.indexOf(src) + 1} 張的${what}套用到這張，這張原本的會被換掉。`;
+    ? `其他${unitOf(candidates)}都還沒有文字或圖片。`
+    : !src ? `點一個縮圖，把它的編輯套用到這${unitOne(cur)}。`
+    : `把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的${what}套用到這${unitOne(cur)}，這${unitOne(cur)}原本的會被換掉。`;
   $('#pullBtns').hidden = !src;
   const pa = $('#pullAll'), pt = $('#pullText');
   pa.hidden = !sSt;
@@ -752,7 +754,7 @@ function renderThumbs() {
   state.items.forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'th' + (i === state.cur ? ' on' : '') + (it.error ? ' err' : '');
-    b.setAttribute('aria-label', `第 ${i + 1} 張`);
+    b.setAttribute('aria-label', `第 ${i + 1} ${unitOne(it)}`);
     b.appendChild(it.thumb);
     b.addEventListener('click', () => { if (state.cur !== i) { pauseVideo(); state.cur = i; state.sel = null; state.pending = null; state.pullFrom = null; render(); } });
     if (it.kind === 'video' && it.v) b.insertAdjacentHTML('beforeend', `<span class="vdur mono">${fmtTime(it.v.duration)}</span>`);
@@ -772,7 +774,7 @@ function renderThumbs() {
   }
   if (state.items.length + state.loading < MAX_FILES && !state.busy && !state.loading) {
     const add = document.createElement('button');
-    add.className = 'th add'; add.innerHTML = IC.plus; add.setAttribute('aria-label', '再加照片');
+    add.className = 'th add'; add.innerHTML = IC.plus; add.setAttribute('aria-label', '再加照片或影片');
     add.addEventListener('click', pick);
     box.appendChild(add);
   }
@@ -1109,7 +1111,8 @@ function applyToOthers(withStickers) {
   }
   resetPending();
   render();
-  toast(`已套用到其他 ${n} 張，每張還是可以各自調整`);
+  const ou = unitOf(state.items.filter(it => it !== src && !it.error));
+  toast(`已套用到其他 ${n} ${ou}，每${ou}還是可以各自調整`);
 }
 
 // 從其他張拿編輯過來，套用到這張
@@ -1122,7 +1125,7 @@ function pullFrom(withStickers) {
   state.sel = null;
   resetPending();
   render();
-  toast(`已把第 ${state.items.indexOf(src) + 1} 張的${withStickers && src.stickers.length ? (hasText(src) ? '文字和圖片' : '圖片') : '文字'}套用到這張`);
+  toast(`已把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的${withStickers && src.stickers.length ? (hasText(src) ? '文字和圖片' : '圖片') : '文字'}套用到這${unitOne(dst)}`);
 }
 
 /* ---------- 設定 ---------- */
