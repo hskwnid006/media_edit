@@ -12,7 +12,8 @@ const SIG_MAX = 30;                         // 最多存幾個
 const SIG_INK = '#EFEDE9';                  // 畫的時候、清單裡的筆跡顏色（米白）
 const SIG_EXPORT_W = 1200;                  // 匯出 PNG 的寬度
 const SIG_EXPORT_INK = '#1A1917';           // 匯出 PNG 的筆跡顏色（深色，在相簿裡看得到）
-const SIG_RASTER_MAX = 4096;                // 放到照片上時，簽名最多畫成多大（再大就放大顯示）
+const SIG_RASTER_MAX = 4096;
+const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 520px) and (pointer: coarse)';   // 手機橫著拿（跟 app.css 一樣）                // 放到照片上時，簽名最多畫成多大（再大就放大顯示）
 
 const IC_SIG = {
   undo: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
@@ -522,6 +523,10 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   window.addEventListener('resize', resized);
   window.addEventListener('orientationchange', () => { for (const ms of [100, 300, 700]) setTimeout(resized, ms); });
   if (window.ResizeObserver) new ResizeObserver(resized).observe(pad);
+  // 不是畫簽名的畫面轉橫了：會蓋上「請把手機轉直」，影片先暫停
+  const land = window.matchMedia(LANDSCAPE_PHONE);
+  const onLand = () => { if (land.matches && state.page !== 'draw') pauseVideo(); };
+  if (land.addEventListener) land.addEventListener('change', onLand);
   // 編輯頁「簽名」分頁的顏色、透明度
   const sw = $('#sigSwatches');
   for (const c of COLORS) {

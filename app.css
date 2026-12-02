@@ -248,3 +248,13 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
   #draw .pagefoot .primary{min-height:44px}
 }
 body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
+
+/* 手機橫著拿：只有畫簽名可以，其他畫面蓋上「請把手機轉直」（iPhone 網頁沒辦法鎖定方向，只能這樣） */
+.rotate{display:none}
+@media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
+  body:not(.page-draw) .rotate{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);text-align:center}
+  body:not(.page-draw) #toast{display:none}
+}
+.rotate svg{width:56px;height:56px;fill:none;stroke:var(--s50);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px}
+.rotate-t{margin:0;font-size:20px;font-weight:700}
+.rotate-d{margin:0;color:var(--s400);font-size:14px}
