@@ -327,14 +327,16 @@ body.col-busy .coltools{pointer-events:none;opacity:.45}
 #colFile{border-radius:22px;pointer-events:none}
 
 /* ---------- 編輯頁還沒有照片或影片 ---------- */
-.stageadd{display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:min(76%,300px);aspect-ratio:4/3;border:0;border-radius:22px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800);color:var(--accent);font-size:16px;font-weight:600}
+.stageadd{position:relative;overflow:hidden;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:min(76%,300px);aspect-ratio:4/3;border:0;border-radius:22px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800);color:var(--accent);font-size:16px;font-weight:600}
 .stageadd .ic{width:30px;height:30px}
-.stageadd:active{background:#E8F0FA}
 .stage.blank #preview{display:none}
 .stage.blank .stageadd{display:flex}
 /* 還沒有照片：下面的編輯選項先反灰（縮圖列的＋還是可以按） */
 body.no-items .sheet-body{pointer-events:none;opacity:.4}
 /* 拼貼空格子中間的「＋」按鈕 */
-.colplus{position:absolute;z-index:1;border:0;border-radius:0;padding:0;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center}
+.colplus{position:absolute;z-index:1;color:var(--accent);display:flex;align-items:center;justify-content:center}
 .colplus .ic{width:26px;height:26px;stroke-width:1.8}
-.colplus:active{background:rgba(0,102,204,.12)}
+/* 鋪滿整塊的小透明按鈕（見 app.js 的 fillTiles） */
+.tiles{position:absolute;inset:0;display:grid}
+.tile{border:0;padding:0;margin:0;min-width:0;min-height:0;background:transparent;border-radius:0}
+.tile:active{background:rgba(0,102,204,.10)}

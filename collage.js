@@ -110,18 +110,18 @@ function drawCollage() {
   });
   placePlus();
 }
-// 空格子的「＋」按鈕：蓋滿整個空格子，＋畫在正中間（有照片的格子、超過張數的藏起來）
+// 空格子：＋畫在正中間，上面鋪滿小的透明按鈕（有照片的格子、超過張數的藏起來）
 function placePlus() {
   const box = $('#colPlus'), k = (parseFloat(colCv.style.width) || colCv.width) / colCv.width;
   const ox = colCv.offsetLeft, oy = colCv.offsetTop;
   const rects = colRects(colCv.width, colCv.height);
-  [...box.children].forEach((b, i) => {
-    const r = rects[i], show = !!r && !col.slots[i];
-    b.hidden = !show;
-    b.disabled = col.busy;
+  [...box.children].forEach((cell, i) => {
+    const r = rects[i], show = !!r && !col.slots[i] && !col.busy;
+    cell.hidden = !show;
     if (!show) return;
-    // 按鈕蓋滿整個空格子：點格子裡任何地方都算（使用者 2026/12/02：只能點中間的＋太難按）
-    Object.assign(b.style, { width: `${r.w * k}px`, height: `${r.h * k}px`, left: `${ox + r.x * k}px`, top: `${oy + r.y * k}px` });
+    // 蓋滿整個空格子，裡面鋪滿小的透明按鈕（app.js 的 fillTiles）：點格子裡任何地方都算，iPhone 也不會出現大圓
+    Object.assign(cell.style, { width: `${r.w * k}px`, height: `${r.h * k}px`, left: `${ox + r.x * k}px`, top: `${oy + r.y * k}px` });
+    fillTiles(cell.querySelector('.tiles'), r.w * k, r.h * k, `在第 ${i + 1} 格加照片`, b => colPick(i, b));
   });
 }
 // 版型的小圖
@@ -396,10 +396,10 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
 (function initCollage() {
   $('#colBtn').addEventListener('click', openCollage);
   for (let i = 0; i < COLLAGE_MAX; i++) {
-    const b = document.createElement('button');
-    b.className = 'colplus'; b.innerHTML = IC.plus; b.hidden = true; b.setAttribute('aria-label', `在第 ${i + 1} 格加照片`);
-    b.addEventListener('click', () => colPick(i, b));
-    $('#colPlus').appendChild(b);
+    const cell = document.createElement('div');
+    cell.className = 'colplus'; cell.hidden = true;
+    cell.innerHTML = `${IC.plus}<div class="tiles"></div>`;
+    $('#colPlus').appendChild(cell);
   }
   $('#colBack').innerHTML = IC_SIG.back;
   $('#colBack').addEventListener('click', () => { if (!col.busy) showPage('main'); });

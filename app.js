@@ -650,7 +650,7 @@ function renderInner() {
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
   $('#counter').textContent = blank ? '0 / 0' : `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
-  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null); return; }   // 編輯頁是空的，或第一張還在讀
+  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null); if (blank) renderStageTiles(); return; }   // 編輯頁是空的，或第一張還在讀
   $('#bar').hidden = false;
   const cur = state.items[state.cur];
   $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
@@ -1279,7 +1279,30 @@ function enterEditor() {
   render();
 }
 $('#pick').addEventListener('click', enterEditor);
-$('#stageAdd').addEventListener('click', pick);
+/* 大片可以點的區域（空的編輯頁中間那一塊、拼貼的空格子）：鋪滿一顆一顆小的透明按鈕。
+   iPhone（iOS 26）跳出「照片圖庫／拍照／選擇檔案」選單時，會把「被點到的那個元件」變成一個圓當作選單的起點；
+   元件很大（整張畫布、整塊大按鈕）就會出現一個大圓（2026/12/02 使用者截圖）。小按鈕（縮圖列的＋）不會。
+   所以點到的一定要是小按鈕：整塊鋪滿小按鈕，點哪裡都點得到，又不會有大圓。 */
+function fillTiles(box, w, h, label, onTap) {
+  const sig = `${Math.round(w)}x${Math.round(h)}`;
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.textContent = '';
+  const cols = Math.max(1, Math.round(w / 48)), rows = Math.max(1, Math.round(h / 48));
+  box.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  box.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+  for (let i = 0; i < cols * rows; i++) {
+    const b = document.createElement('button');
+    b.className = 'tile'; b.setAttribute('aria-label', label);
+    if (i) b.tabIndex = -1;
+    b.addEventListener('click', () => onTap(b));
+    box.appendChild(b);
+  }
+}
+function renderStageTiles() {
+  const r = $('#stageAdd').getBoundingClientRect();
+  if (r.width > 10) fillTiles($('#stageTiles'), r.width, r.height, '加入照片或影片', pick);
+}
 $('#file').addEventListener('change', async e => {
   await addFiles(e.target.files);
   e.target.value = '';   // 同一張照片可以再選一次
