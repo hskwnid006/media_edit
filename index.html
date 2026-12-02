@@ -41,7 +41,11 @@
     <span class="vtime mono" id="vtime">0:00 / 0:00</span>
   </div>
   <div class="topbar">
-    <span class="pill mono" id="counter">1 / 1</span>
+    <div class="tl">
+      <button class="pill" id="home">首頁</button>
+      <span class="pill mono" id="counter">1 / 1</span>
+    </div>
+    <!-- 清除：只拿掉這張的文字、簽名和圖片（照片還在） -->
     <button class="pill" id="clear">清除</button>
   </div>
 
@@ -151,18 +155,19 @@
 <section id="draw" class="page" hidden>
   <div class="pagebar">
     <button class="pill" id="drawCancel">取消</button>
+    <button class="pill" id="drawHome">首頁</button>
     <span class="title" id="drawTitle">畫簽名</span>
-    <span class="pill ghost" aria-hidden="true">取消</span>
+    <!-- 復原、重做、全部擦掉：放在上面這一排，不蓋在畫紙上 -->
+    <div class="padbtns">
+      <button class="iconbtn" id="undo" aria-label="復原"></button>
+      <button class="iconbtn" id="redo" aria-label="重做"></button>
+      <button class="iconbtn" id="padClear" aria-label="全部擦掉"></button>
+    </div>
   </div>
   <!-- 畫紙填滿這一塊 -->
   <div class="padwrap" id="padWrap">
     <div class="paper" id="paper">
       <canvas id="pad" aria-label="用手指在這裡簽名"></canvas>
-      <div class="padbtns">
-        <button class="iconbtn" id="undo" aria-label="復原"></button>
-        <button class="iconbtn" id="redo" aria-label="重做"></button>
-        <button class="iconbtn" id="padClear" aria-label="全部擦掉"></button>
-      </div>
     </div>
   </div>
   <div class="padtools">
@@ -176,12 +181,12 @@
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 <input type="file" id="sigFile" class="vh" accept="image/png,.png" multiple>
 
-<!-- 清除前確認 -->
+<!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="confirmT">
-    <p class="dlg-t" id="confirmT">全部清除？</p>
+    <p class="dlg-t" id="confirmT">回到首頁？</p>
     <p class="dlg-d">選好的照片和影片會移除，還沒存的編輯會不見。</p>
-    <button class="primary danger" id="confirmOk">清除</button>
+    <button class="primary danger" id="confirmOk">回到首頁</button>
     <button class="outline wide" id="confirmCancel">取消</button>
   </div>
 </div>

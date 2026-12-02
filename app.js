@@ -625,7 +625,7 @@ function renderInner() {
   document.body.classList.toggle('on-page', !onMain);
   document.body.classList.toggle('page-draw', state.page === 'draw');   // 畫簽名、我的簽名可以橫著用
   document.body.classList.toggle('page-sigs', state.page === 'sigs');
-  $('#clear').hidden = !has || state.busy || state.loading > 0;
+  $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
@@ -634,6 +634,7 @@ function renderInner() {
   if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; return; }   // 第一張還在讀
   $('#bar').hidden = false;
   const cur = state.items[state.cur];
+  $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
   if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
   renderThumbs();
   drawPreview();
@@ -1214,9 +1215,31 @@ $('#stickerFile').addEventListener('change', async e => {
   e.target.value = '';
 });
 $('#delSticker').addEventListener('click', () => { if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id); });
-// 清除前先確認
-$('#clear').addEventListener('click', () => { if (!state.busy) $('#confirm').hidden = false; });
-$('#confirmOk').addEventListener('click', () => { $('#confirm').hidden = true; clearAll(); });
+// 清除：只把這張的文字、簽名和圖片拿掉（照片本身還在），先確認
+async function clearCurrentEdit() {
+  const it = state.items[state.cur];
+  if (state.busy || !it || !hasContent(it)) return;
+  const u = unitOne(it);
+  if (!await ask({ t: `清除這${u}的編輯？`, d: `文字、簽名和圖片會從這${u}拿掉，${it.kind === 'video' ? '影片' : '照片'}本身還在。`, ok: '清除', danger: true })) return;
+  pauseVideo();
+  it.t.text = '';
+  it.stickers = [];
+  it.result = null;
+  state.sel = null;
+  controlsFor = null;   // 輸入框跟著清空
+  resetPending();
+  render();
+  toastDone('已清除');
+}
+$('#clear').addEventListener('click', clearCurrentEdit);
+// 首頁：回到最開始的畫面（選好的照片和影片會移除），先確認
+function goHome() {
+  if (state.busy) return;
+  if (state.items.length) { $('#confirm').hidden = false; return; }
+  showPage('main');
+}
+$('#home').addEventListener('click', goHome);
+$('#confirmOk').addEventListener('click', () => { $('#confirm').hidden = true; clearAll(); if (state.page !== 'main') showPage('main'); });
 $('#confirmCancel').addEventListener('click', () => { $('#confirm').hidden = true; });
 $('#confirm').addEventListener('click', e => { if (e.target.id === 'confirm') $('#confirm').hidden = true; });
 $('#applyAll').addEventListener('click', () => applyToOthers(true));

@@ -552,6 +552,13 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   $('#sigFile').addEventListener('change', async e => { await importSigFiles(e.target.files); e.target.value = ''; });
   $('#sigExportAll').addEventListener('click', () => exportSigs(sig.list.slice()));
   $('#drawCancel').addEventListener('click', cancelDraw);
+  // 畫簽名頁的「首頁」：有選好的照片時，跟編輯頁一樣先問（會移除照片）；沒有照片時，畫了東西才問要不要存
+  $('#drawHome').addEventListener('click', async () => {
+    if (state.items.length) { goHome(); return; }
+    if (drawChanged() && draw.strokes.length && !await ask({ t: '不存這個簽名就回首頁？', d: '畫好的筆跡不會留下來。', ok: '回到首頁', danger: true, cancel: '繼續畫' })) return;
+    draw.editing = null;
+    showPage('main');
+  });
   $('#drawSave').addEventListener('click', saveDrawing);
   $('#undo').addEventListener('click', () => { if (draw.strokes.length) { draw.redo.push(draw.strokes.pop()); redrawPad(); renderDraw(); } });
   $('#redo').addEventListener('click', () => { if (draw.redo.length) { draw.strokes.push(draw.redo.pop()); redrawPad(); renderDraw(); } });

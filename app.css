@@ -10,6 +10,8 @@
   --sheetH:0px;--kb:0px;color-scheme:light;
   --topgap:32px}   /* 上方按鈕離狀態列多遠：iPhone（iOS 26）會在狀態列下面加一段模糊，按鈕要放在模糊範圍外 */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 狀態列那一條固定塗上底色：iPhone（iOS 26）會取最上面固定元素的顏色來畫狀態列區域，首頁沒有東西時會變成灰色一條 */
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6;pointer-events:none}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 body{color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
@@ -34,7 +36,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .outline .ic{width:18px;height:18px}
 
 /* ---------- 還沒選照片 ---------- */
-.empty{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
+.empty{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
 .empty h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
 .empty .lead{margin:0 0 30px;color:var(--s400);font-size:16px;line-height:1.6}
 .empty .primary{width:100%}
@@ -48,6 +50,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .topbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:3}
 .pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(255,255,255,.88);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
 .pill.mono{font-size:12.5px}
+.topbar .tl{display:flex;gap:8px}
+.pill:disabled{opacity:.4}
 
 /* 影片時間軸：浮在照片下緣、面板上面 */
 /* 選到影片時，影片區往上讓出一條（64px），時間軸放在影片和面板中間，不會蓋到影片最下面的浮水印 */
@@ -219,7 +223,6 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .pagebar .pill:disabled{background:var(--s900);color:var(--s600);font-weight:400}
 .pagebar .pill .ic{width:16px;height:16px;margin-left:-4px}
 .pagebar .title{flex:1;text-align:center;font-size:16px;font-weight:600}
-.pill.ghost{visibility:hidden}
 .pagebody{flex:1;overflow-y:auto;padding:22px 28px 20px}
 .pagebody h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
 .pagebody .lead{margin:0 0 20px;color:var(--s400);font-size:16px;line-height:1.6}
@@ -240,9 +243,10 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:20px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s900);overflow:hidden}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
 .padtools{flex-shrink:0;display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:center;padding:16px 28px 2px}
-/* 復原、重做、全部擦掉：放在畫布右上角 */
-.padbtns{position:absolute;top:12px;right:12px;display:flex;gap:8px}
-.iconbtn{width:40px;height:40px;border:0;border-radius:20px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s700);color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
+/* 復原、重做、全部擦掉：跟「畫簽名」同一排，靠右 */
+.padbtns{display:flex;gap:6px}
+#draw .pagebar .title{white-space:nowrap}
+.iconbtn{width:36px;height:36px;border:0;border-radius:18px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s700);color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
 .iconbtn:active{background:var(--s900)}
 .iconbtn:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s900)}
 .iconbtn .ic{width:19px;height:19px}
