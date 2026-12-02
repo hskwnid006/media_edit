@@ -299,3 +299,5 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .addtext .ic{width:14px;height:14px}
 .addtext:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .addtext:active{background:#E8F0FA}
+/* 編輯畫面：整頁底色＝面板的白色（iPhone 下面空一條時，那一條會顯示整頁底色，跟面板連在一起，不會露出灰色） */
+html.editing,html.editing body{background:var(--s950)}

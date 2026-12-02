@@ -629,6 +629,8 @@ function renderInner() {
   document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
+  // 編輯畫面：整頁底色換成面板的白色。iPhone 把網頁算短、下面空一條時，那一條顯示的是整頁底色，這樣就跟面板連成一片
+  document.documentElement.classList.toggle('editing', has && onMain);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
@@ -1398,25 +1400,32 @@ function viewportShort() {
   const d = Math.round(screen.height - window.innerHeight);
   return d >= 20 && d <= 140 ? d : 0;
 }
-// 請 iOS 重新算網頁高度
+// 請 iOS 重新算網頁高度。每次換一種方法試（2026/12/02 實測：只在 viewport 後面加字、抖一下高度沒有用），結果記在 vpFix.log
+const KICKS = [
+  ['fit', m => { m.setAttribute('content', VIEWPORT0.replace('viewport-fit=cover', 'viewport-fit=contain')); requestAnimationFrame(() => requestAnimationFrame(() => m.setAttribute('content', VIEWPORT0))); }],   // 先改成不蓋到狀態列，再改回來
+  ['width', m => { m.setAttribute('content', VIEWPORT0.replace('width=device-width', `width=${window.innerWidth}`)); requestAnimationFrame(() => requestAnimationFrame(() => m.setAttribute('content', VIEWPORT0))); }],
+  ['remove', m => { const p = m.parentNode, nx = m.nextSibling; p.removeChild(m); requestAnimationFrame(() => p.insertBefore(m, nx)); }],   // 整個拿掉再放回去
+  ['reflow', () => { const b = document.body; b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; window.scrollTo(0, 1); window.scrollTo(0, 0); }],
+];
 function kickViewport() {
   const m = document.querySelector('meta[name=viewport]');
-  if (m) m.setAttribute('content', VIEWPORT0 + (vpFix.total % 2 ? '' : ',shrink-to-fit=no'));   // 內容換一下才會重算（這個設定本身沒有作用）
-  const de = document.documentElement;
-  de.style.height = '100.1%'; void de.offsetHeight; de.style.height = '';
-  window.scrollTo(0, 0);
-  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  const [name, fn] = KICKS[vpFix.total % KICKS.length];
+  const before = window.innerHeight;
+  try { if (m) fn(m); } catch (e) {}
   vpFix.total++; vpFix.last = Date.now();
+  setTimeout(() => { vpFix.log = (vpFix.log || []).concat(`${name}:${before}→${window.innerHeight}`).slice(-8); }, 320);
 }
 function checkViewport() {
   clearTimeout(vpFix.timer);
   if (!viewportShort()) { vpFix.tries = 0; return; }
+  if (!vpFix.when) vpFix.when = `${state.items.length ? '有照片' : '沒照片'}/${state.page}/${vpFix.why || ''}`;   // 第一次發現變矮是什麼時候（找問題用）
   if (vpFix.tries >= 4) return;          // 試過幾次還是不行就先停（下次切回 App、選完照片時再試）
   vpFix.tries++;
   kickViewport();
   vpFix.timer = setTimeout(() => { updateSheetH(); checkViewport(); }, 350);
 }
-function recheckViewport() {
+function recheckViewport(e) {
+  vpFix.why = e && e.type ? e.type : 'timer';
   if (Date.now() - vpFix.last < 2000 || vpFix.total >= 40) return;   // 剛試過（重算本身也會觸發 resize）就不要馬上重來，免得一直繞圈
   vpFix.tries = 0; setTimeout(checkViewport, 60); setTimeout(checkViewport, 600);
 }
@@ -1447,7 +1456,7 @@ function measureBottomGap(force) {
     if (n < 5) return;
     n = 0;
     const vv = window.visualViewport;
-    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜重算 ${vpFix.total} 次｜App ${isHomeScreenApp() ? '是' : '否'}／${navigator.standalone}｜版本 ${APP_VER}`;
+    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜重算 ${vpFix.total} 次｜${(vpFix.log || []).join(' ')}｜變矮時 ${vpFix.when || '-'}｜版本 ${APP_VER}`;
     if (typeof ask === 'function') ask({ t: '畫面數字', d: txt, ok: '好', cancel: '關閉' });
     else toast(txt, 8000);
   });
