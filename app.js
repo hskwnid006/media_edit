@@ -639,7 +639,6 @@ function renderInner() {
   renderThumbs();
   drawPreview();
   syncTimeline();
-  $('#photoNo').textContent = `NO. ${String(state.cur + 1).padStart(2, '0')}`;
   // 分頁
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });

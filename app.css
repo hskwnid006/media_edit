@@ -99,7 +99,6 @@ body.sheet-drag .sheet-body,body.sheet-drag .stage,body.sheet-drag #toast{transi
 .tab{border:0;background:none;padding:6px 0 11px;font-size:15px;color:var(--s600);position:relative}
 .tab.on{color:var(--s50);font-weight:600}
 .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1.5px;background:var(--s50)}
-.tabs .no{margin-left:auto;font-size:11px;color:var(--s600);letter-spacing:.12em;padding-bottom:13px}
 .panel{padding:4px 0 14px}
 
 /* 文字 */
@@ -245,7 +244,7 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .padwrap{position:relative;flex:1;min-height:160px;margin:14px 16px 0}
 .paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:20px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s900);overflow:hidden}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
-.padtools{flex-shrink:0;display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:center;padding:16px 28px 2px}
+.padtools{flex-shrink:0;display:grid;grid-template-columns:76px 1fr;gap:6px 12px;align-items:center;padding:12px 28px 2px}
 /* 復原、重做、全部擦掉：跟「畫簽名」同一排，靠右 */
 .padbtns{display:flex;gap:6px}
 #draw .pagebar .title{white-space:nowrap}
@@ -288,3 +287,7 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .iconbtn:disabled{color:var(--s700)}
 .pth .n{color:#fff}
 .empty h1,.pagebody h1{letter-spacing:-.03em}
+/* 只有圖示的按鈕：圖示一定置中（蓋掉 .pagebar .pill .ic 的左邊距） */
+.topbar .pill.icon .ic,.pagebar .pill.icon .ic{margin:0}
+/* 第幾張（1 / 3）：放在分頁列右邊的小膠囊，不擋照片 */
+.tabs .cnt{margin-left:auto;margin-bottom:9px;height:22px;line-height:22px;padding:0 9px;border-radius:11px;background:var(--s900);color:var(--s400);font-size:11px;letter-spacing:.06em;white-space:nowrap}

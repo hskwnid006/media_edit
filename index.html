@@ -10,7 +10,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="媒體編輯">
 <meta name="theme-color" content="#F5F5F7">
 <meta name="color-scheme" content="light">
@@ -43,7 +43,6 @@
   <div class="topbar">
     <div class="tl">
       <button class="pill icon" id="home" aria-label="首頁"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.8V20h12V9.8"/><path d="M10 20v-5.5h4V20"/></svg></button>
-      <span class="pill mono" id="counter">1 / 1</span>
     </div>
     <!-- 清除：只拿掉這張的文字、簽名和圖片（照片還在） -->
     <button class="pill" id="clear">清除</button>
@@ -61,7 +60,7 @@
         <button class="tab" data-tab="sig" role="tab">簽名</button>
         <button class="tab" data-tab="img" role="tab">圖片</button>
         <button class="tab" data-tab="apply" role="tab">套用</button>
-        <span class="no mono" id="photoNo">NO. 01</span>
+        <span class="cnt mono" id="counter" aria-label="第幾張">1 / 1</span>
       </div>
 
       <!-- 文字 -->
@@ -137,7 +136,7 @@
 <!-- 我的簽名（清單） -->
 <section id="sigs" class="page" hidden>
   <div class="pagebar">
-    <button class="pill" id="sigsBack">返回</button>
+    <button class="pill icon" id="sigsBack" aria-label="返回">返回</button>
     <span class="sp"></span>
     <button class="pill solid" id="sigImport">匯入</button>
     <button class="pill solid" id="sigExportAll">匯出</button>
@@ -154,7 +153,7 @@
 <!-- 畫簽名 -->
 <section id="draw" class="page" hidden>
   <div class="pagebar">
-    <button class="pill" id="drawCancel">返回</button>
+    <button class="pill icon" id="drawCancel" aria-label="返回">返回</button>
     <button class="pill icon" id="drawHome" aria-label="首頁"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.8V20h12V9.8"/><path d="M10 20v-5.5h4V20"/></svg></button>
     <span class="title" id="drawTitle">畫簽名</span>
     <!-- 復原、重做、全部擦掉：放在上面這一排，不蓋在畫紙上 -->
@@ -173,6 +172,8 @@
   <div class="padtools">
     <span class="lbl">Width</span>
     <div class="num"><input id="penW" type="range" min="2" max="16" step="1" aria-label="筆的粗細"><output id="penWOut" class="mono"></output></div>
+    <span class="lbl">Opacity</span>
+    <div class="num"><input id="penOp" type="range" min="10" max="100" step="5" aria-label="簽名透明度"><output id="penOpOut" class="mono"></output></div>
   </div>
   <div class="pagefoot"><button class="primary" id="drawSave" disabled>儲存</button></div>
 </section>

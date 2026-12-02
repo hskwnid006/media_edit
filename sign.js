@@ -7,6 +7,7 @@
 const SIG_KEY = 'media_edit_signatures_v1';
 const SIG_STYLE_KEY = 'media_edit_sig_style_v1';
 const SIG_ASKED_KEY = 'media_edit_sig_backup_asked_v1';
+const DRAW_OP_KEY = 'media_edit_draw_opacity_v1';   // 畫簽名時上次用的透明度
 const SIG_CHUNK = 'media-edit-signature';   // PNG 裡藏筆跡資料的標籤
 const SIG_MAX = 30;                         // 最多存幾個
 const SIG_INK = '#1D1D1F';                  // 畫的時候、清單裡的筆跡顏色（深黑，淺色主題）
@@ -128,7 +129,7 @@ function addSigToItem(s) {
   const st = {
     id: nextId++, sig: s, src: sigFit(s, 160, 160, SIG_INK, 0.05), ar,
     cx: (W - m - w * W / 2) / W, cy: clamp(cy / H, 0, 1), w, rot: 0, shape: 'rect',
-    color: sig.style.color, opacity: sig.style.opacity,
+    color: sig.style.color, opacity: s.opacity || sig.style.opacity,   // 透明度先用簽名自己的（我的簽名裡設的）
   };
   it.stickers.push(st);
   state.sel = { type: 'sticker', id: st.id };
@@ -142,6 +143,12 @@ function selectedSig() {
   const st = it.stickers.find(x => x.id === state.sel.id);
   return st && st.sig ? st : null;
 }
+// 簽名分頁的透明度、顏色要改哪一個：選中的那個；沒選的話，就是這張照片上最後放的簽名（只改這張，存好的簽名不會變）
+function targetSig() {
+  const it = state.items[state.cur];
+  if (!it) return null;
+  return selectedSig() || [...it.stickers].reverse().find(x => x.sig) || null;
+}
 
 /* ---------- 編輯頁的「簽名」分頁 ---------- */
 function sigThumb(s) {
@@ -151,6 +158,7 @@ function sigThumb(s) {
   }
   const src = sig.thumbs.get(s.id), c = makeCanvas(src.width, src.height);
   c.getContext('2d').drawImage(src, 0, 0);
+  c.style.opacity = String((s.opacity || 100) / 100);   // 簽名自己的透明度
   return c;
 }
 function renderSigTab(cur) {
@@ -169,7 +177,7 @@ function renderSigTab(cur) {
     b.addEventListener('click', () => addSigToItem(s));
     box.appendChild(b);
   }
-  const st = selectedSig();
+  const st = targetSig();
   const look = st || sig.style;
   $('#sigOpts').classList.toggle('off', !st);
   const op = $('#sigOpacity');
@@ -186,7 +194,7 @@ function renderSigTab(cur) {
   custom.querySelector('input').disabled = !st || state.busy;
 }
 function setSigLook(patch) {
-  const st = selectedSig();
+  const st = targetSig();
   if (!st || state.busy) return;
   Object.assign(st, patch);
   Object.assign(sig.style, patch);
@@ -222,7 +230,9 @@ function renderSigs() {
     // 點預覽也可以編輯
     const pv = document.createElement('button');
     pv.className = 'sigpv'; pv.setAttribute('aria-label', '編輯這個簽名');
-    pv.appendChild(sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK));
+    const pc = sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK);
+    pc.style.opacity = String((s.opacity || 100) / 100);
+    pv.appendChild(pc);
     pv.addEventListener('click', () => openDraw('home', s));
     card.appendChild(pv);
     const acts = document.createElement('div');
@@ -299,7 +309,7 @@ async function makeSigFile(s) {
   const c = sigFit(s, SIG_EXPORT_W, Math.max(1, Math.round(SIG_EXPORT_W * (s.h / s.w))), SIG_EXPORT_INK, 0);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   if (!blob) throw new Error('png');
-  const data = { v: 1, id: s.id, created: s.created, u: s.u, w: s.w, h: s.h, strokes: s.strokes };
+  const data = { v: 1, id: s.id, created: s.created, u: s.u, opacity: s.opacity, w: s.w, h: s.h, strokes: s.strokes };
   const u8 = pngAddText(new Uint8Array(await blob.arrayBuffer()), SIG_CHUNK, JSON.stringify(data));
   return new File([u8], sigFileName(s, 0), { type: 'image/png', lastModified: s.created || Date.now() });
 }
@@ -338,7 +348,7 @@ async function importSigFiles(fileList) {
       if (!validSig(o)) { bad++; continue; }
       if (sig.list.some(x => x.id === o.id)) { dup++; continue; }
       if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名`); break; }
-      sig.list.unshift({ id: o.id, created: o.created || Date.now(), u: o.u ? 1 : undefined, w: o.w, h: o.h, strokes: o.strokes });
+      sig.list.unshift({ id: o.id, created: o.created || Date.now(), u: o.u ? 1 : undefined, opacity: o.opacity > 0 ? clamp(Math.round(o.opacity), 10, 100) : undefined, w: o.w, h: o.h, strokes: o.strokes });
       added++;
     } catch (e) { bad++; }
   }
@@ -356,7 +366,8 @@ const pad = $('#pad');
 // 座標用「畫紙單位」：寬固定 1000，高照畫紙的比例（draw.ph），不是螢幕像素；手機大小不同也是同一套座標。
 const PAPER_W = 1000;
 const PEN_UNIT = 2.5;   // 粗細滑桿 1 格 = 畫紙 2.5 單位
-const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, k: 1, ph: 1600, editing: null, start: '[]' };
+const draw = { strokes: [], redo: [], cur: null, w: 6, op: loadDrawOpacity(), dpr: 1, k: 1, ph: 1600, editing: null, start: '[]' };
+function loadDrawOpacity() { try { return clamp(+localStorage.getItem(DRAW_OP_KEY) || 100, 10, 100); } catch (e) { return 100; } }
 // 筆跡的外框（含筆的粗細）
 function strokesBox(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -411,6 +422,11 @@ function renderDraw() {
   $('#padClear').disabled = !has;
   $('#penWOut').textContent = String(draw.w).padStart(2, '0');
   setRangeFill($('#penW'));
+  // 透明度：畫的時候就看得到效果
+  $('#penOp').value = draw.op;
+  $('#penOpOut').textContent = `${draw.op}%`;
+  setRangeFill($('#penOp'));
+  pad.style.opacity = String(draw.op / 100);
 }
 // 畫新的簽名，或打開存好的簽名繼續修改（old：要編輯的那個）
 function openDraw(back, old) {
@@ -419,6 +435,8 @@ function openDraw(back, old) {
   pauseVideo();
   sig.back = back;
   draw.editing = old ? old.id : null;
+  if (old) draw.op = old.opacity || 100;
+  draw.startOp = draw.op;
   draw.strokes = []; draw.redo = []; draw.cur = null;
   draw.start = '[]';
   $('#drawTitle').textContent = old ? '編輯簽名' : '畫簽名';
@@ -430,7 +448,7 @@ function openDraw(back, old) {
     renderDraw();
   });
 }
-const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start;
+const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start || draw.op !== draw.startOp;
 function leaveDraw() { draw.editing = null; if (sig.back === 'editor') showPage('main'); else openSigs(); }
 async function cancelDraw() {
   if (drawChanged() && draw.strokes.length && !await ask(draw.editing
@@ -504,7 +522,7 @@ async function saveDrawing() {
   let { x0, y0, x1, y1 } = strokesBox(draw.strokes);
   x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
   const strokes = draw.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1(v - x0) : i % 3 === 1 ? round1(v - y0) : v)));
-  const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), u: 1, w: round1(x1 - x0), h: round1(y1 - y0), strokes };   // u：座標是畫紙單位
+  const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), u: 1, opacity: draw.op, w: round1(x1 - x0), h: round1(y1 - y0), strokes };   // u：座標是畫紙單位
   // 編輯：換掉原本那個（同一個位置；換新的 id，舊的備份檔匯入時會變成另一個）。已經放到照片上的不受影響
   const oldIdx = draw.editing ? sig.list.findIndex(x => x.id === draw.editing) : -1;
   const old = oldIdx >= 0 ? sig.list[oldIdx] : null;
@@ -566,6 +584,7 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   const pw = $('#penW');
   pw.value = draw.w;
   pw.addEventListener('input', () => { draw.w = +pw.value; renderDraw(); });
+  $('#penOp').addEventListener('input', e => { draw.op = +e.target.value; try { localStorage.setItem(DRAW_OP_KEY, String(draw.op)); } catch (err) {} renderDraw(); });
   const resized = () => { if (state.page === 'draw' && !draw.cur && padSizeWrong()) sizePad(); };
   window.addEventListener('resize', resized);
   // iPhone 轉向後：畫面可能停在捲動／放大過的位置，按鈕看起來在那裡、實際按的位置卻跑掉 → 捲回最上面、讓畫面重排一次
@@ -602,8 +621,8 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   ci.addEventListener('input', () => setSigLook({ color: ci.value.toLowerCase() }));
   sw.appendChild(lab);
   $('#sigOpacity').addEventListener('input', e => setSigLook({ opacity: +e.target.value }));
-  $('#sigsBack').innerHTML = `${IC_SIG.back}<span>返回</span>`;
-  $('#drawCancel').innerHTML = `${IC_SIG.back}<span>返回</span>`;   // 返回＝不存，回到剛剛的畫面
+  $('#sigsBack').innerHTML = IC_SIG.back;   // 返回只用圖示（‹）
+  $('#drawCancel').innerHTML = IC_SIG.back;   // 返回（‹）＝不存，回到剛剛的畫面
   $('#undo').innerHTML = IC_SIG.undo; $('#redo').innerHTML = IC_SIG.redo; $('#padClear').innerHTML = IC_SIG.trash;
   render();
 })();
