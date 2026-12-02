@@ -222,30 +222,16 @@ function renderSigs() {
     card.appendChild(sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK));
     const acts = document.createElement('div');
     acts.className = 'sigacts';
-    const rot = document.createElement('button'); rot.textContent = '轉向';
-    rot.setAttribute('aria-label', '順時針轉 90 度');
-    rot.addEventListener('click', () => rotateSig(s));
+    const ed = document.createElement('button'); ed.textContent = '編輯';
+    ed.addEventListener('click', () => openDraw('home', s));
     const ex = document.createElement('button'); ex.textContent = '匯出';
     ex.addEventListener('click', () => exportSigs([s]));
     const del = document.createElement('button'); del.className = 'del'; del.textContent = '刪除';
     del.addEventListener('click', () => deleteSig(s));
-    acts.append(rot, ex, del);
+    acts.append(ed, ex, del);
     card.appendChild(acts);
     grid.appendChild(card);
   }
-}
-// 手機橫著畫的簽名會是直的：每按一次順時針轉 90 度（筆跡直接換座標，不會變糊）。已經放到照片上的不受影響
-function rotateSig(s) {
-  const i = sig.list.findIndex(x => x.id === s.id);
-  if (i < 0) return;
-  const r = Object.assign({}, s, {
-    w: s.h, h: s.w,
-    strokes: s.strokes.map(a => a.map((v, j) => (j % 3 === 0 ? round1(s.h - a[j + 1]) : j % 3 === 1 ? a[j - 1] : v))),
-  });
-  sig.list[i] = r;
-  if (!saveSigs()) { sig.list[i] = s; return; }
-  sig.files.delete(s.id); sig.thumbs.delete(s.id);
-  renderSigs(); prepareExports(); render();
 }
 async function deleteSig(s) {
   if (!await ask({ t: '刪除這個簽名？', d: '已經放到照片或影片上的不會受影響。', ok: '刪除', danger: true })) return;
@@ -361,7 +347,28 @@ async function importSigFiles(fileList) {
 
 /* ---------- 畫簽名 ---------- */
 const pad = $('#pad');
-const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1 };
+const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, cssW: 0, cssH: 0, editing: null, start: '[]' };
+// 筆跡的外框（含筆的粗細）
+function strokesBox(list) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const a of list) for (let i = 0; i < a.length; i += 3) {
+    const r = a[i + 2] / 2;
+    x0 = Math.min(x0, a[i] - r); y0 = Math.min(y0, a[i + 1] - r); x1 = Math.max(x1, a[i] + r); y1 = Math.max(y1, a[i + 1] + r);
+  }
+  return { x0, y0, x1, y1 };
+}
+// 把筆跡（連同可以重做的）縮放、移到畫布中間；force＝一定置中（打開舊簽名來編輯），不然只有超出畫布時才動（例如手機從橫轉直）
+function fitStrokes(W, H, force) {
+  const all = draw.strokes.concat(draw.redo);
+  if (!all.length || !W || !H) return;
+  const b = strokesBox(all), m = 24;
+  const inside = b.x0 >= 0 && b.y0 >= 0 && b.x1 <= W && b.y1 <= H;
+  if (inside && !force) return;
+  const k = Math.min(1, (W - 2 * m) / Math.max(1, b.x1 - b.x0), (H - 2 * m) / Math.max(1, b.y1 - b.y0));
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const tf = a => a.map((v, i) => (i % 3 === 0 ? round1((v - cx) * k + W / 2) : i % 3 === 1 ? round1((v - cy) * k + H / 2) : Math.round(v * k * 100) / 100));
+  draw.strokes = draw.strokes.map(tf); draw.redo = draw.redo.map(tf);
+}
 function padCtx() { return pad.getContext('2d'); }
 // 畫布的像素大小要跟畫面上的大小一致，不然手指和筆跡會對不上。
 // iPhone 轉橫／轉直時，resize 事件常常比畫面排好還早，所以：畫面大小一變就重算（ResizeObserver），每次落筆前也再檢查一次
@@ -370,6 +377,8 @@ function sizePad() {
   if (!r.width || !r.height) return;
   draw.dpr = Math.min(3, window.devicePixelRatio || 1);
   pad.width = Math.round(r.width * draw.dpr); pad.height = Math.round(r.height * draw.dpr);
+  if (draw.cssW && (Math.abs(draw.cssW - r.width) > 1 || Math.abs(draw.cssH - r.height) > 1)) fitStrokes(r.width, r.height, false);   // 手機轉向：筆跡不要跑到畫布外面
+  draw.cssW = r.width; draw.cssH = r.height;
   redrawPad();
 }
 function padSizeWrong() {
@@ -394,19 +403,31 @@ function renderDraw() {
   $('#penWOut').textContent = String(draw.w).padStart(2, '0');
   setRangeFill($('#penW'));
 }
-function openDraw(back) {
+// 畫新的簽名，或打開存好的簽名繼續修改（old：要編輯的那個）
+function openDraw(back, old) {
   if (state.busy) return;
-  if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名，先刪掉幾個`); return; }
+  if (!old && sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名，先刪掉幾個`); return; }
   pauseVideo();
   sig.back = back;
-  draw.strokes = []; draw.redo = []; draw.cur = null;
+  draw.editing = old ? old.id : null;
+  draw.strokes = old ? old.strokes.map(a => a.slice()) : []; draw.redo = []; draw.cur = null;
+  draw.cssW = 0; draw.cssH = 0;
+  $('#drawTitle').textContent = old ? '編輯簽名' : '畫簽名';
   showPage('draw');
   renderDraw();
-  requestAnimationFrame(sizePad);
+  requestAnimationFrame(() => {
+    sizePad();
+    if (old) { fitStrokes(draw.cssW, draw.cssH, true); redrawPad(); }
+    draw.start = JSON.stringify(draw.strokes);
+    renderDraw();
+  });
 }
-function leaveDraw() { if (sig.back === 'editor') showPage('main'); else openSigs(); }
+const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start;
+function leaveDraw() { draw.editing = null; if (sig.back === 'editor') showPage('main'); else openSigs(); }
 async function cancelDraw() {
-  if (draw.strokes.length && !await ask({ t: '不存這個簽名？', d: '畫好的筆跡不會留下來。', ok: '不存了', danger: true, cancel: '繼續畫' })) return;
+  if (drawChanged() && draw.strokes.length && !await ask(draw.editing
+    ? { t: '不存這次的修改？', d: '會保留原本的簽名。', ok: '不存了', danger: true, cancel: '繼續改' }
+    : { t: '不存這個簽名？', d: '畫好的筆跡不會留下來。', ok: '不存了', danger: true, cancel: '繼續畫' })) return;
   leaveDraw();
 }
 
@@ -459,26 +480,36 @@ function endPadStroke(e) {
 }
 pad.addEventListener('pointerup', endPadStroke);
 pad.addEventListener('pointercancel', endPadStroke);
+pad.addEventListener('lostpointercapture', endPadStroke);
+// 手機轉向時 iPhone 有時候不會送「手指放開」：把畫到一半的那筆收起來，不然會一直卡著
+function finishStuckStroke() {
+  if (!draw.cur) return;
+  const id = draw.cur.id;
+  try { pad.releasePointerCapture(id); } catch (err) {}
+  endPadStroke({ pointerId: id });
+}
 pad.addEventListener('touchstart', e => e.preventDefault(), { passive: false });   // 畫的時候畫面不要跟著捲／放大
 
 async function saveDrawing() {
   if (!draw.strokes.length) return;
   // 外框（含筆的粗細），存成相對外框左上角的座標
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const a of draw.strokes) for (let i = 0; i < a.length; i += 3) {
-    const r = a[i + 2] / 2;
-    x0 = Math.min(x0, a[i] - r); y0 = Math.min(y0, a[i + 1] - r); x1 = Math.max(x1, a[i] + r); y1 = Math.max(y1, a[i + 1] + r);
-  }
+  let { x0, y0, x1, y1 } = strokesBox(draw.strokes);
   x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
   const strokes = draw.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1(v - x0) : i % 3 === 1 ? round1(v - y0) : v)));
   const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), w: round1(x1 - x0), h: round1(y1 - y0), strokes };
-  sig.list.unshift(s);
-  if (!saveSigs()) { sig.list.shift(); return; }
+  // 編輯：換掉原本那個（同一個位置；換新的 id，舊的備份檔匯入時會變成另一個）。已經放到照片上的不受影響
+  const oldIdx = draw.editing ? sig.list.findIndex(x => x.id === draw.editing) : -1;
+  const old = oldIdx >= 0 ? sig.list[oldIdx] : null;
+  if (old) sig.list[oldIdx] = s; else sig.list.unshift(s);
+  if (!saveSigs()) { if (old) sig.list[oldIdx] = old; else sig.list.shift(); return; }
+  if (old) { sig.files.delete(old.id); sig.thumbs.delete(old.id); }
+  draw.editing = null;
   requestPersist();
   const fileReady = sigFile(s).catch(() => null);
   if (sig.back === 'editor') { showPage('main'); addSigToItem(s); }
   else openSigs();
-  toastDone('簽名存好了');
+  toastDone(old ? '修改好了' : '簽名存好了');
+  if (old) return;
   // 第一次存：問要不要匯出備份（App 被刪掉或換手機時可以用「匯入」拿回來）
   let asked = false;
   try { asked = !!localStorage.getItem(SIG_ASKED_KEY); localStorage.setItem(SIG_ASKED_KEY, '1'); } catch (e) {}
@@ -521,11 +552,23 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   pw.addEventListener('input', () => { draw.w = +pw.value; renderDraw(); });
   const resized = () => { if (state.page === 'draw' && !draw.cur && padSizeWrong()) sizePad(); };
   window.addEventListener('resize', resized);
-  window.addEventListener('orientationchange', () => { for (const ms of [100, 300, 700]) setTimeout(resized, ms); });
+  // iPhone 轉向後：畫面可能停在捲動／放大過的位置，按鈕看起來在那裡、實際按的位置卻跑掉 → 捲回最上面、讓畫面重排一次
+  const settle = () => {
+    finishStuckStroke();
+    window.scrollTo(0, 0);
+    for (const el of [document.scrollingElement, document.documentElement]) if (el) { el.scrollTop = 0; el.scrollLeft = 0; }
+    const pg = state.page === 'draw' ? $('#draw') : state.page === 'sigs' ? $('#sigs') : null;
+    if (pg) { pg.style.display = 'none'; void pg.offsetHeight; pg.style.display = ''; }
+    resized();
+  };
+  window.__settleRotate = settle;
+  const onTurn = () => { for (const ms of [60, 250, 600, 1200]) setTimeout(settle, ms); };
+  window.addEventListener('orientationchange', onTurn);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onTurn);
   if (window.ResizeObserver) new ResizeObserver(resized).observe(pad);
   // 不是畫簽名的畫面轉橫了：會蓋上「請把手機轉直」，影片先暫停
   const land = window.matchMedia(LANDSCAPE_PHONE);
-  const onLand = () => { if (land.matches && state.page !== 'draw') pauseVideo(); };
+  const onLand = () => { if (land.matches && state.page !== 'draw') pauseVideo(); onTurn(); };
   if (land.addEventListener) land.addEventListener('change', onLand);
   // 編輯頁「簽名」分頁的顏色、透明度
   const sw = $('#sigSwatches');
@@ -549,4 +592,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, padSizeWrong, rotateSig, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, padSizeWrong, fitStrokes, sizePad, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
