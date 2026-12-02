@@ -110,7 +110,7 @@ function drawCollage() {
   });
   placePlus();
 }
-// 空的格子中間的「＋」按鈕：放到每個空格子的正中間（有照片的格子、超過張數的藏起來）
+// 空格子的「＋」按鈕：蓋滿整個空格子，＋畫在正中間（有照片的格子、超過張數的藏起來）
 function placePlus() {
   const box = $('#colPlus'), k = (parseFloat(colCv.style.width) || colCv.width) / colCv.width;
   const ox = colCv.offsetLeft, oy = colCv.offsetTop;
@@ -120,8 +120,8 @@ function placePlus() {
     b.hidden = !show;
     b.disabled = col.busy;
     if (!show) return;
-    const size = Math.max(32, Math.min(56, r.w * k - 8, r.h * k - 8));
-    Object.assign(b.style, { width: `${size}px`, height: `${size}px`, left: `${ox + (r.x + r.w / 2) * k - size / 2}px`, top: `${oy + (r.y + r.h / 2) * k - size / 2}px` });
+    // 按鈕蓋滿整個空格子：點格子裡任何地方都算（使用者 2026/12/02：只能點中間的＋太難按）
+    Object.assign(b.style, { width: `${r.w * k}px`, height: `${r.h * k}px`, left: `${ox + r.x * k}px`, top: `${oy + r.y * k}px` });
   });
 }
 // 版型的小圖

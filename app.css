@@ -335,6 +335,6 @@ body.col-busy .coltools{pointer-events:none;opacity:.45}
 /* 還沒有照片：下面的編輯選項先反灰（縮圖列的＋還是可以按） */
 body.no-items .sheet-body{pointer-events:none;opacity:.4}
 /* 拼貼空格子中間的「＋」按鈕 */
-.colplus{position:absolute;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center}
+.colplus{position:absolute;z-index:1;border:0;border-radius:0;padding:0;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center}
 .colplus .ic{width:26px;height:26px;stroke-width:1.8}
 .colplus:active{background:rgba(0,102,204,.12)}
