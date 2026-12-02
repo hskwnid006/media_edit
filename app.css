@@ -237,4 +237,14 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .iconbtn:active{background:var(--s900)}
 .iconbtn:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s900)}
 .iconbtn .ic{width:19px;height:19px}
+/* 手機橫著拿（沒有鎖定方向時）：畫布變寬，粗細和「儲存」放在同一列 */
+@media (orientation:landscape) and (max-height:520px){
+  #draw.page{max-width:none;display:grid;grid-template-columns:1fr minmax(200px,300px);grid-template-rows:auto 1fr auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  #draw .pagebar{grid-column:1/-1;min-height:36px;padding-top:6px}
+  #draw .padwrap{grid-column:1/-1;margin:8px 16px 0;min-height:0}
+  #draw .padline{bottom:28%}#draw .padx{bottom:calc(28% + 6px)}#draw .padhint{bottom:calc(28% - 22px)}
+  #draw .padtools{padding:8px 16px calc(env(safe-area-inset-bottom) + 8px) 28px}
+  #draw .pagefoot{padding:8px 16px calc(env(safe-area-inset-bottom) + 8px) 0}
+  #draw .pagefoot .primary{min-height:44px}
+}
 body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}

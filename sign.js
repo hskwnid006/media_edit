@@ -221,14 +221,30 @@ function renderSigs() {
     card.appendChild(sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK));
     const acts = document.createElement('div');
     acts.className = 'sigacts';
+    const rot = document.createElement('button'); rot.textContent = '轉向';
+    rot.setAttribute('aria-label', '順時針轉 90 度');
+    rot.addEventListener('click', () => rotateSig(s));
     const ex = document.createElement('button'); ex.textContent = '匯出';
     ex.addEventListener('click', () => exportSigs([s]));
     const del = document.createElement('button'); del.className = 'del'; del.textContent = '刪除';
     del.addEventListener('click', () => deleteSig(s));
-    acts.append(ex, del);
+    acts.append(rot, ex, del);
     card.appendChild(acts);
     grid.appendChild(card);
   }
+}
+// 手機橫著畫的簽名會是直的：每按一次順時針轉 90 度（筆跡直接換座標，不會變糊）。已經放到照片上的不受影響
+function rotateSig(s) {
+  const i = sig.list.findIndex(x => x.id === s.id);
+  if (i < 0) return;
+  const r = Object.assign({}, s, {
+    w: s.h, h: s.w,
+    strokes: s.strokes.map(a => a.map((v, j) => (j % 3 === 0 ? round1(s.h - a[j + 1]) : j % 3 === 1 ? a[j - 1] : v))),
+  });
+  sig.list[i] = r;
+  if (!saveSigs()) { sig.list[i] = s; return; }
+  sig.files.delete(s.id); sig.thumbs.delete(s.id);
+  renderSigs(); prepareExports(); render();
 }
 async function deleteSig(s) {
   if (!await ask({ t: '刪除這個簽名？', d: '已經放到照片或影片上的不會受影響。', ok: '刪除', danger: true })) return;
@@ -518,4 +534,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, rotateSig, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
