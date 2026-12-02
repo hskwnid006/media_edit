@@ -174,7 +174,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 
 /* 儲存列（面板最下面） */
 /* 儲存列：只有兩顆按鈕，壓扁一點把空間讓給上面的編輯區；底部只讓出 iPhone 橫條需要的距離 */
-.savebar{flex-shrink:0;padding:8px 22px max(10px, calc(env(safe-area-inset-bottom) - 12px), var(--homeb));border-top:1px solid var(--s900);background:var(--s950)}
+/* 完成編輯／存到相簿：在內容區最後面，跟著內容一起捲（不是獨立一區、沒有分隔線）；底部留出 iPhone 橫條的距離 */
+.savebar{padding:6px 0 max(14px, env(safe-area-inset-bottom), var(--homeb))}
+/* 面板收起來時只剩縮圖：底部留出 iPhone 橫條的距離 */
+.sheet.collapsed{padding-bottom:max(6px, calc(env(safe-area-inset-bottom) - 10px))}
 .savebar .primary,.savebar .outline{min-height:44px;border-radius:22px;font-size:15.5px}
 .btns{display:flex;gap:10px}
 .btns .outline{flex:0 0 38%}
@@ -184,7 +187,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .prog i{display:block;height:100%;width:0;background:var(--s50);transition:width .2s}
 
 /* 處理中：不能改設定（不然做出來的跟畫面不一樣） */
-body.busy .sheet-body,body.busy .thumbs{pointer-events:none;opacity:.45}
+body.busy .sheet-body > .tabs,body.busy .sheet-body > .panel,body.busy .thumbs{pointer-events:none;opacity:.45}
 
 /* 清除前確認（背景暗色一次出現，不做淡入：iPhone 狀態列才不會變色） */
 .dlg-bg{position:absolute;inset:0 0 calc(-1 * var(--botgap));z-index:20;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center}

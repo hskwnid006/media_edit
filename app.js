@@ -512,6 +512,12 @@ async function renderPng(item) {
   return new File([blob], `${baseName}_wm.png`, { type: 'image/png', lastModified: item.file.lastModified || Date.now() });
 }
 
+// 處理中、做好了：把內容捲到最下面，讓進度和「存到相簿」看得到（按鈕在內容區最後面）
+function revealSaveBar() {
+  if (bodyH < BODY_H) setBodyH(BODY_H, true);
+  const go = () => { const b = $('#sheetBody'); b.scrollTop = b.scrollHeight; };
+  go(); requestAnimationFrame(go);
+}
 const hasContent = it => it.texts.some(t => (t.text || '').trim()) || it.stickers.length > 0;
 
 // 把還沒做好的照片做出來（做好的存在 it.result，沒再修改就不用重做）
@@ -522,6 +528,7 @@ async function renderItems(items, force) {
   state.busy = true;
   state.sel = null;
   render();
+  revealSaveBar();
   let failed = 0;
   for (let i = 0; i < todo.length; i++) {
     const it = todo[i], isV = it.kind === 'video';
@@ -568,6 +575,7 @@ async function save(which) {
   const ready = items.filter(it => it.result);
   state.pending = ready.length ? ready : null;
   render();
+  if (state.pending) revealSaveBar();
 }
 
 function setProgress(done, total, frac) {
@@ -614,7 +622,7 @@ function render() { renderInner(); measureTextNatural(); updateSheetH(); }
 // 面板高度 = 上面（橫槓＋縮圖）＋內容區（固定高度，收起時是 0）＋儲存列。用算的，不用量，拖曳和動畫時照片區才會跟面板完全同步
 function updateSheetH() {
   let h = 0;
-  if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);
+  if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + (parseFloat(getComputedStyle($('#sheet')).paddingBottom) || 0);   // 儲存按鈕在內容區裡面，不另外算
   if (h && !kbNow) h -= botGap;   // 面板伸到網頁下面那一段不算（照片區只要讓出看得到的部分）
   document.documentElement.style.setProperty('--sheetH', `${Math.round(Math.max(0, h))}px`);
 }
@@ -931,19 +939,19 @@ function drawSelection(ctx, it, W, H) {
   ctx.restore();
 }
 
-const BODY_H = 250;     // 面板內容區的一般高度（「圖片」分頁的高度＋儲存列省下來的空間）
+const BODY_H = 250;     // 面板內容區的一般高度（完成編輯按鈕在內容最後面，要往上拉或往下捲才看得到）
 const MIN_PHOTO = 120;  // 面板拉到最高時，照片區至少留這麼高（從左上「1 / 3」下面算起）
 // 面板最高一段：剛好讓「文字」分頁的選項全部看得到（下面不留多餘空白）；螢幕太小時，最多到照片只剩一小塊
 let textNaturalH = 340;   // 文字分頁內容的實際高度（在畫面上量）
 function measureTextNatural() {
   const pn = $('[data-panel=text]');
   if ($('#work').hidden || pn.hidden) return;
-  textNaturalH = $('.tabs').offsetHeight + pn.offsetHeight;
+  textNaturalH = $('.tabs').offsetHeight + pn.offsetHeight + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);   // 拉到最高：文字選項＋完成編輯按鈕都看得到
 }
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  return Math.round(window.innerHeight + shortPx + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
+  return Math.round(window.innerHeight + shortPx + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight);
 }
 function maxBodyH() {
   measureTextNatural();
