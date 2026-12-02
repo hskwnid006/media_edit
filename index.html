@@ -29,6 +29,7 @@
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
   <button class="primary" id="pick">選擇照片或影片</button>
   <button class="outline" id="sigBtn">設計我的簽名</button>
+  <button class="outline" id="colBtn">照片拼貼</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
@@ -184,9 +185,46 @@
   <div class="pagefoot"><button class="primary" id="drawSave" disabled>儲存</button></div>
 </section>
 
+<!-- 照片拼貼 -->
+<section id="collage" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill icon" id="colBack" aria-label="返回"></button>
+    <span class="title">照片拼貼</span>
+    <button class="pill" id="colClear">清除</button>
+  </div>
+  <!-- 拼貼本身：空的格子點一下選照片；有照片的格子可以拖曳、兩指放大縮小，點一下選取 -->
+  <div class="colwrap" id="colWrap">
+    <canvas id="colCanvas" aria-label="拼貼（點空的格子加照片，拖曳或兩指縮放調整）"></canvas>
+    <div class="colacts" id="colActs" hidden>
+      <button class="pill solid" id="colSwap">換照片</button>
+      <button class="pill" id="colRemove">移除</button>
+    </div>
+  </div>
+  <div class="coltools">
+    <span class="lbl">Photos</span>
+    <div class="opts" id="colCount"></div>
+    <span class="lbl">Layout</span>
+    <div class="opts" id="colLayouts"></div>
+    <span class="lbl">Ratio</span>
+    <div class="opts" id="colRatio"></div>
+    <span class="lbl">Border</span>
+    <div class="num"><input id="colBorder" type="range" min="0" max="8" step="0.5" aria-label="邊框粗細"><output id="colBorderOut" class="mono"></output></div>
+    <span class="lbl">Color</span>
+    <div class="swatches" id="colColors"></div>
+  </div>
+  <div class="pagefoot">
+    <button class="primary" id="colMake">完成拼貼</button>
+    <div class="btns" id="colDone" hidden>
+      <button class="outline" id="colEdit">加文字／簽名</button>
+      <button class="primary" id="colSave">存到相簿</button>
+    </div>
+  </div>
+</section>
+
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 <input type="file" id="sigFile" class="vh" accept="image/png,.png" multiple>
+<input type="file" id="colFile" class="vh" accept="image/*" multiple>
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
@@ -219,5 +257,6 @@
 <script src="app.js"></script>
 <script src="video.js"></script>
 <script src="sign.js"></script>
+<script src="collage.js"></script>
 </body>
 </html>

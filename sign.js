@@ -209,6 +209,7 @@ function showPage(page) {
   state.page = page;
   $('#sigs').hidden = page !== 'sigs';
   $('#draw').hidden = page !== 'draw';
+  $('#collage').hidden = page !== 'collage';
   render();
   if (page === 'main' && state.pendingReload && !state.items.length) location.reload();
 }
