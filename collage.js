@@ -373,6 +373,7 @@ async function colBackFromEditor() {
   pauseVideo();
   if (it) removeItem(it.id);
   state.fromCollage = null;
+  if (!state.items.length) state.editing = false;   // 編輯頁沒有別的東西：之後從拼貼按返回是回首頁
   showPage('collage');
   renderCollage();
   requestAnimationFrame(sizeCollage);

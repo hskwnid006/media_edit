@@ -27,7 +27,7 @@
   <p class="lbl">Media Edit · 01</p>
   <h1>媒體編輯</h1>
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
-  <button class="primary" id="pick">選擇照片或影片</button>
+  <button class="primary" id="pick">編輯照片或影片</button>
   <button class="outline" id="sigBtn">設計我的簽名</button>
   <button class="outline" id="colBtn">照片拼貼</button>
   <p class="foot lbl">Offline · Private · Original size</p>
@@ -35,7 +35,11 @@
 
 <!-- 選了照片之後：照片滿版，設定在下面拉起來的面板 -->
 <section id="work" hidden>
-  <div class="stage" id="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
+  <div class="stage" id="stage">
+    <canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas>
+    <!-- 還沒有照片或影片：中間一顆加入的按鈕 -->
+    <button class="stageadd" id="stageAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>加入照片或影片</span></button>
+  </div>
   <!-- 影片的時間軸：播放／暫停、拖曳看任何一秒 -->
   <div class="vbar" id="vbar" hidden>
     <button class="vplay" id="vplay" aria-label="播放"></button>

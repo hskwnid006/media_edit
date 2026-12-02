@@ -51,6 +51,7 @@ const state = {
   tab: 'text',    // 面板目前的分頁：text／sig／img／apply
   page: 'main',   // 目前的頁面：main（首頁或編輯）／sigs（我的簽名）／draw（畫簽名），後兩個在 sign.js
   pullFrom: null, // 「從其他張套用」選中的那張照片 id
+  editing: false,      // 在編輯頁裡（從首頁按「編輯照片或影片」進來；裡面可以是空的，要回首頁按左上的房子）
   fromCollage: null,   // 從拼貼頁送過來的那張照片的 id（編輯頁左上會多一顆「返回拼貼」）
 };
 let nextId = 1;
@@ -340,6 +341,7 @@ async function addFiles(fileList) {
   let files = Array.from(fileList || []).filter(isMedia);
   const room = MAX_FILES - state.items.length;
   if (!files.length) return;
+  state.editing = true;
   if (files.length > room) {
     toast(room > 0 ? `最多 ${MAX_FILES} 個，只加了前 ${room} 個` : `最多 ${MAX_FILES} 個`);
     files = files.slice(0, Math.max(0, room));
@@ -444,6 +446,7 @@ function removeItem(id) {
 function clearAll() {
   for (const it of state.items) freeItem(it);
   state.items = []; state.cur = 0; state.sel = null; state.tab = 'text';
+  state.editing = false; state.fromCollage = null;   // 回首頁
   setBodyH(BODY_H, false);
   resetPending();
   render();
@@ -628,8 +631,11 @@ function updateSheetH() {
   document.documentElement.style.setProperty('--sheetH', `${Math.round(Math.max(0, h))}px`);
 }
 function renderInner() {
-  const has = state.items.length > 0 || state.loading > 0;
+  const has = state.editing || state.items.length > 0 || state.loading > 0;   // 在編輯頁（可以還沒有照片）
+  const blank = has && !state.items.length && !state.loading;                 // 編輯頁是空的
   $('#stage').classList.toggle('skel', !state.items.length && state.loading > 0);
+  $('#stage').classList.toggle('blank', blank);
+  document.body.classList.toggle('no-items', blank);
   const onMain = state.page === 'main';
   $('#empty').hidden = has || !onMain;
   $('#work').hidden = !has || !onMain;
@@ -637,13 +643,14 @@ function renderInner() {
   document.body.classList.toggle('page-draw', state.page === 'draw');   // 畫簽名、我的簽名可以橫著用
   document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
+  if (blank) $('#clear').disabled = true;
   $('#backCol').hidden = $('#home').hidden || !state.items.some(it => it.id === state.fromCollage);   // 有從拼貼送來的那張才顯示
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
-  $('#counter').textContent = `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
-  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; return; }   // 第一張還在讀
+  $('#counter').textContent = blank ? '0 / 0' : `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
+  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null); return; }   // 編輯頁是空的，或第一張還在讀
   $('#bar').hidden = false;
   const cur = state.items[state.cur];
   $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
@@ -1263,7 +1270,16 @@ function buildControls() {
 
 function pick() { if (!state.busy) $('#file').click(); }
 
-$('#pick').addEventListener('click', pick);
+// 首頁「編輯照片或影片」：直接進編輯頁（一開始是空的），在裡面再加照片或影片
+function enterEditor() {
+  if (state.busy) return;
+  state.editing = true;
+  state.tab = 'text';
+  setBodyH(BODY_H, false);
+  render();
+}
+$('#pick').addEventListener('click', enterEditor);
+$('#stageAdd').addEventListener('click', pick);
 $('#file').addEventListener('change', async e => {
   await addFiles(e.target.files);
   e.target.value = '';   // 同一張照片可以再選一次
@@ -1297,6 +1313,7 @@ $('#clear').addEventListener('click', clearCurrentEdit);
 function goHome() {
   if (state.busy) return;
   if (state.items.length) { $('#confirm').hidden = false; return; }
+  state.editing = false;   // 編輯頁是空的：直接回首頁，不用問
   showPage('main');
 }
 $('#home').addEventListener('click', goHome);
@@ -1459,7 +1476,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, measureBottomGap, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, enterEditor, measureBottomGap, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */

@@ -325,3 +325,12 @@ input[type=range]::-moz-range-thumb{background:#fff}
 body.col-busy .coltools{pointer-events:none;opacity:.45}
 /* 拼貼選照片用的元件：平常藏在畫面外；要選的時候（透明地）移到「＋」的位置，iPhone 的選單才會從那裡長出來 */
 #colFile{border-radius:22px;pointer-events:none}
+
+/* ---------- 編輯頁還沒有照片或影片 ---------- */
+.stageadd{display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:min(76%,300px);aspect-ratio:4/3;border:0;border-radius:22px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800);color:var(--accent);font-size:16px;font-weight:600}
+.stageadd .ic{width:30px;height:30px}
+.stageadd:active{background:#E8F0FA}
+.stage.blank #preview{display:none}
+.stage.blank .stageadd{display:flex}
+/* 還沒有照片：下面的編輯選項先反灰（縮圖列的＋還是可以按） */
+body.no-items .sheet-body{pointer-events:none;opacity:.4}
