@@ -614,7 +614,8 @@ function render() { renderInner(); measureTextNatural(); updateSheetH(); }
 function updateSheetH() {
   let h = 0;
   if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);
-  document.documentElement.style.setProperty('--sheetH', `${Math.round(h)}px`);
+  if (h && !kbNow) h -= botGap;   // 面板伸到網頁下面那一段不算（照片區只要讓出看得到的部分）
+  document.documentElement.style.setProperty('--sheetH', `${Math.round(Math.max(0, h))}px`);
 }
 function renderInner() {
   const has = state.items.length > 0 || state.loading > 0;
@@ -896,7 +897,7 @@ function measureTextNatural() {
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  return Math.round(window.innerHeight - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
+  return Math.round(window.innerHeight + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
 }
 function maxBodyH() {
   measureTextNatural();
@@ -1309,14 +1310,38 @@ $('#grab').addEventListener('click', () => { if (Date.now() - sheetDragged < 400
 const sheetRO = new ResizeObserver(() => { updateSheetH(); });
 sheetRO.observe($('#sheet'));
 // iPhone 鍵盤跳出來時，面板跟著往上移，不會被鍵盤蓋住
+let kbNow = 0;
+function setKbVars() {
+  const r = document.documentElement.style;
+  r.setProperty('--kb', `${Math.round(kbNow)}px`);
+  r.setProperty('--sheetB', `${kbNow > 0 ? Math.round(kbNow) : -botGap}px`);   // 面板底部：有鍵盤就貼著鍵盤，沒有就伸到螢幕最底下
+}
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
-    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    document.documentElement.style.setProperty('--kb', `${Math.round(kb)}px`);
+    kbNow = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    setKbVars();
+    updateSheetH();
   };
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
 }
+/* iPhone（iOS 26）主畫面 App：網頁的可用高度沒有到螢幕最底下，下面會空出一條（顏色跟面板不一樣、按鈕離底部太遠）。
+   量出空出來多高（螢幕高度 − 網頁高度），讓面板、整頁畫面、確認視窗往下伸到螢幕最底，按鈕放在 Home 橫條上面。 */
+let botGap = 0;
+function measureBottomGap(force) {
+  let g = 0;
+  if (force != null) g = force;
+  else if (navigator.standalone === true && window.innerHeight > window.innerWidth && screen.height) g = Math.round(screen.height - window.innerHeight);
+  botGap = g > 0 && g < 140 ? g : 0;
+  const r = document.documentElement.style;
+  r.setProperty('--botgap', `${botGap}px`);
+  r.setProperty('--homeb', botGap ? '26px' : '0px');   // 伸到底之後，按鈕跟螢幕底部的距離（Home 橫條的位置）
+  setKbVars();
+  updateSheetH();
+}
+window.addEventListener('resize', () => measureBottomGap());
+window.addEventListener('orientationchange', () => setTimeout(() => measureBottomGap(), 300));
+measureBottomGap();
 $('#saveOne').addEventListener('click', () => save('one'));
 $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
@@ -1327,7 +1352,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, measureBottomGap, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */
