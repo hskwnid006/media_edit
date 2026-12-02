@@ -14,9 +14,9 @@
 body::before{content:"";position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6;pointer-events:none}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 /* 整個 App 不捲動，所有大區塊都用 position:absolute 排在 body 裡（不用 fixed）。
-   原因：iPhone 主畫面 App 會把網頁高度算短一截（少一個狀態列的高度，JS 量出來放在 --short），fixed 的東西只能排在那個比較短的範圍裡、下面空一條；
-   把 html 拉高補回那一截，absolute 的東西就能排到螢幕最底下。 */
-html{margin:0;height:calc(100% + var(--short,0px));background:var(--bg);overflow:hidden}
+   原因：iPhone 主畫面 App 會把網頁高度算短一截（少一個狀態列的高度），fixed 的東西只能排在那個比較短的範圍裡、下面空一條；
+   所以 boot.js 直接把 html 的高度定成螢幕高度（--fullh），absolute 的東西就能排到螢幕最底下。 */
+html{margin:0;height:var(--fullh,100%);background:var(--bg);overflow:hidden}
 body{margin:0;height:100%;background:var(--bg);overflow:hidden;position:relative}
 body{color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
 *::-webkit-scrollbar{display:none;width:0;height:0}
@@ -72,7 +72,7 @@ body.sheet-drag .vbar{transition:none}
 .th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.88);color:var(--s50)}
 
 /* ---------- 面板 ---------- */
-.sheet{position:absolute;left:0;right:0;bottom:var(--sheetB);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(100dvh + var(--short,0px) - var(--kb) - env(safe-area-inset-top))}
+.sheet{position:absolute;left:0;right:0;bottom:var(--sheetB);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(var(--fullh,100dvh) - var(--kb) - env(safe-area-inset-top))}
 .sheet-hd{flex-shrink:0;touch-action:pan-x;cursor:grab}
 .grab{display:block;width:100%;height:24px;border:0;background:none;padding:9px 0 0;touch-action:none}
 .grab i{display:block;width:36px;height:5px;border-radius:3px;background:var(--s800);margin:0 auto}
@@ -306,6 +306,3 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .addtext .ic{width:14px;height:14px}
 .addtext:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .addtext:active{background:#E8F0FA}
-/* 剛打開的不到一秒先不顯示（等量好畫面高度）；萬一程式沒跑起來，1.5 秒後也會自己顯示 */
-html.boot body{opacity:0;animation:bootshow 0s 1.5s forwards}
-@keyframes bootshow{to{opacity:1}}

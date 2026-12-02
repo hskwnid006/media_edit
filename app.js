@@ -1378,7 +1378,7 @@ function setKbVars() {
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
-    // 鍵盤蓋住多少（從 body 最底下算起）。body 比網頁高 shortPx（見下面），所以要加回去；用 pageTop 是因為區塊都是 absolute（跟著頁面，不是跟著視窗）
+    // 鍵盤蓋住多少（從 body 最底下算起）。用 pageTop 是因為區塊都是 absolute（跟著頁面，不是跟著視窗）
     const full = fullH();
     const up = full - vv.height > 80;
     kbNow = up ? Math.max(0, full - vv.pageTop - vv.height) : 0;
@@ -1390,52 +1390,31 @@ if (window.visualViewport) {
 }
 /* iPhone 主畫面 App 的「下面空一條」：
    實測（2026/12/02 使用者的 iPhone，iOS 26）：螢幕高 874；App 一打開網頁高度是 874，不到一秒就變成 812，少的 62 剛好是狀態列的高度。
-   iOS 把網頁高度算短了，position:fixed 的東西只能排在 812 裡面，下面空一條。要 iOS 重算（改 viewport、重排…）試過都沒用。
-   做法（這是這個 iOS 問題常見的解法）：量出少了多少（shortPx），把 html 拉高補回去（CSS 的 --short），所有區塊改用 absolute 排在 body 裡，就能排到螢幕最底下。 */
+   iOS 把網頁高度算短了，position:fixed 的東西只能排在 812 裡面，下面空一條。要 iOS 重算（改 viewport、重排…）都沒用。
+   做法：整頁高度直接定成螢幕的高度（boot.js 的 __fullHeight → CSS --fullh），所有區塊用 absolute 排在 body 裡，就能排到螢幕最底下。
+   一打開就定好（boot.js 在 <head> 最先執行），不用等 iOS 變矮才補，所以不會慢、也不會跳。 */
 let botGap = 0;
-let shortPx = 0;
+let fullPx = 0;                          // 定下來的整頁高度（0＝沒有特別定，照瀏覽器的）
 const H0 = window.innerHeight;          // 一打開時的網頁高度（找問題用）
 // 是不是從主畫面打開的 App（iOS 舊版用 navigator.standalone，新版也看 display-mode），而且是觸控手機
 function isHomeScreenApp() {
   const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
   return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
 }
-// 整個版面的高度（body；補回去之後就是整個螢幕）
+// 整個版面的高度（body；iPhone 主畫面 App 就是整個螢幕）。版面計算一律用這個，不要用 window.innerHeight
 function fullH() { return document.body.clientHeight || window.innerHeight; }
-// 網頁比螢幕矮多少（只看：主畫面 App、直的）。正常是 0。
-// 不能用 innerHeight 量：把頁面拉高之後，iPhone 回報的 innerHeight 會跟著變成整個螢幕（2026/12/02 實測），
-// 一看「不少了」就把補的拿掉，又變矮、又補回去……畫面就一直跳。所以改量「原本的網頁高度」＝ html 的高度 − 已經補的。
-function viewportShort() {
-  if (!isHomeScreenApp() || !screen.height || screen.height <= screen.width || window.innerWidth > window.innerHeight) return 0;
-  const base = Math.round(document.documentElement.getBoundingClientRect().height) - shortPx;
-  const d = Math.round(screen.height - base);
-  return d >= 20 && d <= 140 ? d : 0;
-}
 function checkViewport() {
-  const d = viewportShort();
-  if (d !== shortPx) {
-    shortPx = d;
-    document.documentElement.style.setProperty('--short', `${d}px`);
+  const h = window.__fullHeight ? window.__fullHeight() : 0;
+  if (h !== fullPx) {
+    fullPx = h;
     updateSheetH();
     if (typeof schedulePreview === 'function') schedulePreview();
-    window.dispatchEvent(new Event('resize'));   // 讓畫簽名的畫紙等跟著重算（下面的 resize 監聽會再進來一次，但 d 沒變就不會再做）
+    window.dispatchEvent(new Event('resize'));   // 讓畫簽名的畫紙等跟著重算（下面的 resize 監聽會再進來一次，但高度沒變就不會再做）
   }
   if (!kbNow && window.scrollY) window.scrollTo(0, 0);
 }
-function recheckViewport() { checkViewport(); setTimeout(checkViewport, 80); setTimeout(checkViewport, 400); setTimeout(checkViewport, 1200); }
-// 剛打開：iPhone 不到一秒就會把高度算短，這段時間先不顯示畫面（index.html 的 html.boot），量好、補好才顯示，就不會看到畫面跳一下
-(() => {
-  const de = document.documentElement, t0 = Date.now();
-  const show = () => de.classList.remove('boot');
-  if (!isHomeScreenApp()) { show(); return; }
-  const tick = () => {
-    checkViewport();
-    if (shortPx || Date.now() - t0 > 900) { show(); return; }
-    setTimeout(tick, 50);
-  };
-  tick();
-})();
-// 高度會變的時機：剛打開（不到一秒就變矮）、選完照片、切回 App、轉向
+function recheckViewport() { checkViewport(); setTimeout(checkViewport, 300); }
+// 轉向、切回 App、選完照片：重新確認一次
 window.addEventListener('pageshow', recheckViewport);
 window.addEventListener('focus', recheckViewport);
 window.addEventListener('resize', checkViewport);
@@ -1443,7 +1422,7 @@ window.addEventListener('scroll', () => { if (!kbNow && window.scrollY) window.s
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckViewport(); });
 for (const id of ['#file', '#stickerFile']) { $(id).addEventListener('change', recheckViewport); $(id).addEventListener('cancel', recheckViewport); }
 window.addEventListener('orientationchange', () => setTimeout(recheckViewport, 300));
-recheckViewport();
+checkViewport();
 
 // （只給電腦測試）模擬「往下伸」的版面
 function measureBottomGap(force) {
@@ -1463,7 +1442,7 @@ function measureBottomGap(force) {
     n = 0;
     const vv = window.visualViewport;
     const bb = document.body.getBoundingClientRect(), sb = $('#sheet').getBoundingClientRect();
-    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜補 ${shortPx}｜body ${Math.round(bb.top)}～${Math.round(bb.bottom)}｜面板底 ${Math.round(sb.bottom)}｜捲 ${Math.round(window.scrollY)}｜鍵盤 ${Math.round(kbNow)}｜版本 ${APP_VER}`;
+    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜版面 ${fullPx || '自動'}／${Math.round(fullH())}｜body ${Math.round(bb.top)}～${Math.round(bb.bottom)}｜面板底 ${Math.round(sb.bottom)}｜捲 ${Math.round(window.scrollY)}｜鍵盤 ${Math.round(kbNow)}｜版本 ${APP_VER}`;
     if (typeof ask === 'function') ask({ t: '畫面數字', d: txt, ok: '好', cancel: '關閉' });
     else toast(txt, 8000);
   });
@@ -1478,7 +1457,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, measureBottomGap, viewportShort, checkViewport, get shortPx() { return shortPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, measureBottomGap, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */
