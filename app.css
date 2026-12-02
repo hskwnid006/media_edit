@@ -12,7 +12,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 body{color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 *{scrollbar-width:none}
-button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-appearance:none;appearance:none}
 [hidden]{display:none!important}
 .vh{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}
 .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
@@ -207,7 +207,12 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .page{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
 .pagebar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:8px 14px 0;min-height:42px}
 .pagebar .sp{flex:1}
-.pagebar .pill{background:var(--s900);gap:4px}
+.pagebar{position:relative;z-index:1}
+.pagebar .pill{background:var(--s900);gap:4px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 我的簽名右上角：匯入一直是米白（可以按）；匯出有簽名才變米白，沒有簽名時是灰的、不能按 */
+.pagebar .pill.solid{background:var(--s50);color:var(--bg);font-weight:600}
+.pagebar .pill.solid:active{background:var(--s300)}
+.pagebar .pill:disabled{background:var(--s900);color:var(--s600);font-weight:400}
 .pagebar .pill .ic{width:16px;height:16px;margin-left:-4px}
 .pagebar .title{flex:1;text-align:center;font-size:16px;font-weight:600}
 .pill.ghost{visibility:hidden}

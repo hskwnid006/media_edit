@@ -211,7 +211,7 @@ function renderSigs() {
   const n = sig.list.length;
   $('#sigsLbl').textContent = `My Signatures · ${String(n).padStart(2, '0')}`;
   $('#sigsLead').hidden = n > 0;
-  $('#sigExportAll').hidden = !n;
+  $('#sigExportAll').disabled = !n;   // 沒有簽名時灰的、不能按
   $('#sigNew').disabled = n >= SIG_MAX;
   const grid = $('#sigGrid');
   grid.textContent = '';
