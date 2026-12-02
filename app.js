@@ -1398,10 +1398,21 @@ if (window.visualViewport) {
 /* iPhone（iOS 26）主畫面 App：網頁的可用高度沒有到螢幕最底下，下面會空出一條（顏色跟面板不一樣、按鈕離底部太遠）。
    量出空出來多高（螢幕高度 − 網頁高度），讓面板、整頁畫面、確認視窗往下伸到螢幕最底，按鈕放在 Home 橫條上面。 */
 let botGap = 0;
+let gapProbe = null;
+// 是不是從主畫面打開的 App（iOS 舊版用 navigator.standalone，新版也看 display-mode），而且是觸控手機
+function isHomeScreenApp() {
+  const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+  return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+}
 function measureBottomGap(force) {
   let g = 0;
   if (force != null) g = force;
-  else if (navigator.standalone === true && window.innerHeight > window.innerWidth && screen.height) g = Math.round(screen.height - window.innerHeight);
+  else if (isHomeScreenApp() && window.innerHeight > window.innerWidth && screen.height) {
+    // 兩種量法取大的：網頁高度（innerHeight）、固定在畫面上的東西實際能到多低（top:0／bottom:0 的探測元素）
+    if (!gapProbe) { gapProbe = document.createElement('div'); gapProbe.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:1px;visibility:hidden;pointer-events:none'; document.body.appendChild(gapProbe); }
+    const fixedH = gapProbe.getBoundingClientRect().height;
+    g = Math.round(screen.height - Math.min(window.innerHeight, fixedH || window.innerHeight));
+  }
   botGap = g > 0 && g < 140 ? g : 0;
   const r = document.documentElement.style;
   r.setProperty('--botgap', `${botGap}px`);
@@ -1409,6 +1420,17 @@ function measureBottomGap(force) {
   setKbVars();
   updateSheetH();
 }
+// （找問題用）連點「1 / 3」五下：顯示畫面高度的數字
+(() => {
+  let n = 0, t0 = 0;
+  $('#counter').addEventListener('click', () => {
+    const now = Date.now(); n = now - t0 < 600 ? n + 1 : 1; t0 = now;
+    if (n < 5) return;
+    n = 0;
+    const fh = gapProbe ? Math.round(gapProbe.getBoundingClientRect().height) : '-';
+    toast(`screen ${screen.height}・inner ${innerHeight}・fixed ${fh}・gap ${botGap}・app ${isHomeScreenApp() ? 'Y' : 'N'}・sa ${navigator.standalone}`, 8000);
+  });
+})();
 window.addEventListener('resize', () => measureBottomGap());
 window.addEventListener('orientationchange', () => setTimeout(() => measureBottomGap(), 300));
 measureBottomGap();

@@ -297,3 +297,6 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .tchip.add{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:transparent}
 .tchip.add:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .tchip.add .ic{width:14px;height:14px}
+/* 面板底下再往下塗一大塊同色：就算量不準、下面還空一條，顏色也跟面板一樣 */
+.sheet::after{content:"";position:absolute;left:0;right:0;top:100%;height:200px;background:var(--s950);pointer-events:none}
+.savebar{position:relative}
