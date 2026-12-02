@@ -100,16 +100,28 @@ function drawCollage() {
       x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
       x.drawImage(slot.prev, c.sx, c.sy, c.vw, c.vh, r.x, r.y, r.w, r.h);
     } else {
-      // 空的格子：淺灰底＋中間的「＋」
+      // 空的格子：淺灰底（中間的「＋」是蓋在上面的按鈕，見 placePlus）
       x.fillStyle = '#E8E8ED'; x.fillRect(r.x, r.y, r.w, r.h);
-      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, q = Math.min(11 * k, r.w * 0.2, r.h * 0.2);
-      x.strokeStyle = '#0066CC'; x.lineWidth = 2 * k; x.lineCap = 'round';
-      x.beginPath(); x.moveTo(cx - q, cy); x.lineTo(cx + q, cy); x.moveTo(cx, cy - q); x.lineTo(cx, cy + q); x.stroke();
     }
     if (i === col.sel && !col.busy) {   // 選中的格子：藍色框
       x.strokeStyle = '#0066CC'; x.lineWidth = 3 * k;
       x.strokeRect(r.x + 1.5 * k, r.y + 1.5 * k, r.w - 3 * k, r.h - 3 * k);
     }
+  });
+  placePlus();
+}
+// 空的格子中間的「＋」按鈕：放到每個空格子的正中間（有照片的格子、超過張數的藏起來）
+function placePlus() {
+  const box = $('#colPlus'), k = (parseFloat(colCv.style.width) || colCv.width) / colCv.width;
+  const ox = colCv.offsetLeft, oy = colCv.offsetTop;
+  const rects = colRects(colCv.width, colCv.height);
+  [...box.children].forEach((b, i) => {
+    const r = rects[i], show = !!r && !col.slots[i];
+    b.hidden = !show;
+    b.disabled = col.busy;
+    if (!show) return;
+    const size = Math.max(32, Math.min(56, r.w * k - 8, r.h * k - 8));
+    Object.assign(b.style, { width: `${size}px`, height: `${size}px`, left: `${ox + (r.x + r.w / 2) * k - size / 2}px`, top: `${oy + (r.y + r.h / 2) * k - size / 2}px` });
   });
 }
 // 版型的小圖
@@ -284,8 +296,8 @@ function colEnd(e) {
   const g = colG; colG = null;
   if (!g) return;
   if (g.moved) { renderCollage(); return; }
-  // 點一下：空的格子＝選照片；有照片＝選取／取消選取（選中後下面有「換照片」「移除」）
-  if (!col.slots[g.i]) { col.sel = -1; colPick(g.i); }
+  // 點一下：有照片＝選取／取消選取（選中後下面有「換照片」「移除」）；空的格子要點中間的「＋」按鈕
+  if (!col.slots[g.i]) col.sel = -1;
   else col.sel = col.sel === g.i ? -1 : g.i;
   renderCollage();
 }
@@ -383,6 +395,12 @@ async function colBackFromEditor() {
 function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage'); renderCollage(); requestAnimationFrame(sizeCollage); }
 (function initCollage() {
   $('#colBtn').addEventListener('click', openCollage);
+  for (let i = 0; i < COLLAGE_MAX; i++) {
+    const b = document.createElement('button');
+    b.className = 'colplus'; b.innerHTML = IC.plus; b.hidden = true; b.setAttribute('aria-label', `在第 ${i + 1} 格加照片`);
+    b.addEventListener('click', () => colPick(i, b));
+    $('#colPlus').appendChild(b);
+  }
   $('#colBack').innerHTML = IC_SIG.back;
   $('#colBack').addEventListener('click', () => { if (!col.busy) showPage('main'); });
   $('#colClear').addEventListener('click', colClearAll);

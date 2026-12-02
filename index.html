@@ -201,6 +201,8 @@
   <!-- 拼貼本身：空的格子點一下選照片；有照片的格子可以拖曳、兩指放大縮小，點一下選取 -->
   <div class="colwrap" id="colWrap">
     <canvas id="colCanvas" aria-label="拼貼（點空的格子加照片，拖曳或兩指縮放調整）"></canvas>
+    <!-- 空的格子中間的「＋」：真的按鈕（放在拼貼上面）。iPhone 的選單要從按鈕長出來才正常，直接點畫布會出現一個大圓 -->
+    <div id="colPlus"></div>
     <div class="colacts" id="colActs" hidden>
       <button class="pill solid" id="colSwap">換照片</button>
       <button class="pill" id="colRemove">移除</button>
