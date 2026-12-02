@@ -26,6 +26,8 @@
 |---|---|
 | `index.html`、`app.css`、`app.js` | 整個 App（畫面、編輯、輸出） |
 | `meta.js` | 讀照片的拍攝日期（EXIF）和色彩描述檔 |
+| `vendor/mediabunny.min.mjs` | 讀寫影片檔用的 [Mediabunny](https://mediabunny.dev)（MPL-2.0，授權在 `vendor/MEDIABUNNY-LICENSE.txt`） |
+| `hdrtest.html`、`hdrtest.js` | 暫時的 HDR 影片測試頁（不是正式 App） |
 | `vendor/jpeg-encoder.js` | 分段壓縮 JPEG 的程式（Adobe／jpeg-js 的 BSD 授權版本改寫） |
 | `sw.js` | 離線用：第一次打開時把 App 存起來，飛航模式也能開 |
 | `manifest.json`、`app-icon-*.png` | 加到主畫面時的名稱和圖示 |
