@@ -52,6 +52,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .pill.mono{font-size:12.5px}
 .topbar .tl{display:flex;gap:8px}
 .pill:disabled{opacity:.4}
+/* 只有圖示的圓按鈕（首頁＝房子） */
+.pill.icon{width:34px;padding:0;justify-content:center}
+.pill.icon .ic{width:18px;height:18px;margin:0}
 
 /* 影片時間軸：浮在照片下緣、面板上面 */
 /* 選到影片時，影片區往上讓出一條（64px），時間軸放在影片和面板中間，不會蓋到影片最下面的浮水印 */
