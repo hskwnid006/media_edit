@@ -34,6 +34,8 @@ const IC = {
   check: '<svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   save: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>',
   drop: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4l-5 6.5a6 6 0 1 0 10 0z"/></svg>',
+  play: '<svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>',
+  pause: '<svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" stroke-width="3"/></svg>',
 };
 
 let S = loadSettings();   // 上次用的樣式（字型、大小、顏色…）：新加進來的照片沿用這些，但**沒有文字**；只有「套用到其他張」才會把文字帶過去
@@ -324,9 +326,13 @@ function decodeImage(file) {
 }
 function releaseImage(d) { URL.revokeObjectURL(d.url); d.img.src = ''; }
 const isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name);
+const isMedia = f => isImage(f) || isVideoFile(f);   // 照片或影片（影片的部分在 video.js）
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 量詞：照片「張」、影片「支」、混在一起「個」
+const unitOf = list => list.every(it => it.kind === 'video') ? '支' : list.some(it => it.kind === 'video') ? '個' : '張';
 
 async function addFiles(fileList) {
-  let files = Array.from(fileList || []).filter(isImage);
+  let files = Array.from(fileList || []).filter(isMedia);
   const room = MAX_FILES - state.items.length;
   if (!files.length) return;
   if (files.length > room) {
@@ -339,6 +345,7 @@ async function addFiles(fileList) {
   for (const file of files) {
     const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], result: null, error: null };
     try {
+      if (isVideoFile(file)) { await addVideoItem(item); throw null; }   // 影片：讀資訊和第一個畫面（video.js）
       const d = await decodeImage(file);
       item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
       const k = Math.min(1, PREVIEW_MAX / Math.max(item.w, item.h));
@@ -346,7 +353,7 @@ async function addFiles(fileList) {
       ctx2d(pc).drawImage(d.img, 0, 0, pc.width, pc.height);
       releaseImage(d);
       item.prev = pc;
-    } catch (e) { item.error = e.message; }
+    } catch (e) { if (e) item.error = e.message || '這個檔案打不開'; }
     item.thumb = makeThumb(item);
     state.items.push(item);
     state.loading--;
@@ -413,6 +420,7 @@ function makeThumb(item) {
 
 function freeItem(it) {
   freeCanvas(it.prev); freeCanvas(it.thumb);
+  if (it.kind === 'video') freeVideo(it);
 }
 
 function removeItem(id) {
@@ -443,6 +451,7 @@ function clearAll() {
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 async function renderFull(item, onProgress) {
+  if (item.kind === 'video') return renderVideo(item, onProgress);
   return item.file.type === 'image/png' ? renderPng(item) : renderJpeg(item, onProgress);
 }
 
@@ -504,21 +513,29 @@ const hasContent = it => !!(it.t.text || '').trim() || it.stickers.length > 0;
 async function renderItems(items, force) {
   const todo = force ? items : items.filter(it => !it.result);
   if (!todo.length) return;
+  pauseVideo();
   state.busy = true;
   state.sel = null;
   render();
   let failed = 0;
   for (let i = 0; i < todo.length; i++) {
+    const it = todo[i], isV = it.kind === 'video';
+    const head = todo.length > 1 ? `正在處理第 ${i + 1}／${todo.length} ${isV ? '個' : '張'}` : isV ? '正在處理影片' : '正在處理照片';
     setProgress(i, todo.length, 0);
-    toastLoading(todo.length > 1 ? `正在處理第 ${i + 1}／${todo.length} 張` : '正在處理照片');
+    toastLoading(isV ? `${head}，請停在這個畫面` : head);
     await tick();
-    try { todo[i].result = await renderFull(todo[i], f => setProgress(i, todo.length, f)); }
-    catch (e) { failed++; todo[i].result = null; console.warn(e); }
+    try {
+      it.result = await renderFull(it, (f, eta) => {
+        setProgress(i, todo.length, f);
+        if (isV) toastLoading(`${head} ${Math.round(f * 100)}%${eta != null ? `，剩約 ${eta < 60 ? Math.ceil(eta) + ' 秒' : Math.ceil(eta / 60) + ' 分鐘'}` : ''}`);
+      });
+    }
+    catch (e) { failed++; it.result = null; console.warn(e); if (isV) toast(`影片沒做成功：${e && e.message ? e.message : e}`, 5000); }
   }
   setProgress(todo.length, todo.length, 0);
   state.busy = false;
   if (failed) toast(`有 ${failed} 張沒做成功（可能照片太大）`);
-  else toastDone(todo.length > 1 ? `${todo.length} 張都做好了` : '做好了');
+  else toastDone(todo.length > 1 ? `${todo.length} ${unitOf(todo)}都做好了` : '做好了');
 }
 
 // （測試用）全部重做一次
@@ -612,6 +629,7 @@ function renderInner() {
   if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
   renderThumbs();
   drawPreview();
+  syncTimeline();
   $('#photoNo').textContent = `NO. ${String(state.cur + 1).padStart(2, '0')}`;
   // 分頁
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
@@ -650,7 +668,7 @@ function renderInner() {
   if (ready) {
     const n = state.pending.length;
     go.disabled = false;
-    go.innerHTML = `${IC.save}<span>存到相簿（${n} 張）</span>`;
+    go.innerHTML = `${IC.save}<span>存到相簿（${n} ${unitOf(state.pending)}）</span>`;
     return;
   }
   const curOk = !!(cur && !cur.error && hasContent(cur));
@@ -662,7 +680,8 @@ function renderInner() {
   one.disabled = !curOk;
   const curDone = !!(curOk && cur.result);
   const allDone = allN > 0 && okItems.filter(hasContent).every(it => it.result);
-  one.textContent = curDone ? '這張存到相簿' : '完成編輯這張';
+  const u = cur && cur.kind === 'video' ? '支' : '張';
+  one.textContent = curDone ? `這${u}存到相簿` : `完成編輯這${u}`;
   all.hidden = !multi;
   all.disabled = !allN;
   all.textContent = allDone ? `全部存到相簿（${allN}）` : `完成編輯全部（${allN}）`;
@@ -735,7 +754,8 @@ function renderThumbs() {
     b.className = 'th' + (i === state.cur ? ' on' : '') + (it.error ? ' err' : '');
     b.setAttribute('aria-label', `第 ${i + 1} 張`);
     b.appendChild(it.thumb);
-    b.addEventListener('click', () => { if (state.cur !== i) { state.cur = i; state.sel = null; state.pending = null; state.pullFrom = null; render(); } });
+    b.addEventListener('click', () => { if (state.cur !== i) { pauseVideo(); state.cur = i; state.sel = null; state.pending = null; state.pullFrom = null; render(); } });
+    if (it.kind === 'video' && it.v) b.insertAdjacentHTML('beforeend', `<span class="vdur mono">${fmtTime(it.v.duration)}</span>`);
     if (it.result && !it.error) b.insertAdjacentHTML('beforeend', `<span class="badge" title="已做好">${IC.check}</span>`);
     if (!state.busy) {
       const x = document.createElement('span');
@@ -1273,7 +1293,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, pullFrom, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */

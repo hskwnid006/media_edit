@@ -2,9 +2,9 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261202-115024">
+<meta name="app-version" content="20261202-131147">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -25,14 +25,20 @@
 <section id="empty" class="empty">
   <p class="lbl">Media Edit · 01</p>
   <h1>媒體編輯</h1>
-  <p class="lead">在照片上加文字和圖片。<br>一次 1～5 張，只在這支手機處理，不會上傳。</p>
-  <button class="primary" id="pick">選擇照片</button>
+  <p class="lead">在照片和影片上加文字和圖片。<br>一次 1～5 個，只在這支手機處理，不會上傳。</p>
+  <button class="primary" id="pick">選擇照片或影片</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
 <!-- 選了照片之後：照片滿版，設定在下面拉起來的面板 -->
 <section id="work" hidden>
   <div class="stage" id="stage"><canvas id="preview" aria-label="預覽（可以直接拖曳文字和圖片）"></canvas></div>
+  <!-- 影片的時間軸：播放／暫停、拖曳看任何一秒 -->
+  <div class="vbar" id="vbar" hidden>
+    <button class="vplay" id="vplay" aria-label="播放"></button>
+    <input type="range" id="vseek" min="0" max="1000" step="1" value="0" aria-label="時間">
+    <span class="vtime mono" id="vtime">0:00 / 0:00</span>
+  </div>
   <div class="topbar">
     <span class="pill mono" id="counter">1 / 1</span>
     <button class="pill" id="clear">清除</button>
@@ -111,7 +117,7 @@
   </div>
 </section>
 
-<input type="file" id="file" class="vh" accept="image/*" multiple>
+<input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 
 <!-- 清除前確認 -->
@@ -128,5 +134,6 @@
 <script src="vendor/jpeg-encoder.js"></script>
 <script src="meta.js"></script>
 <script src="app.js"></script>
+<script src="video.js"></script>
 </body>
 </html>

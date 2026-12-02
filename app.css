@@ -44,6 +44,15 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none}
 .pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(19,17,15,.72);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
 .pill.mono{font-size:12.5px}
 
+/* 影片時間軸：浮在照片下緣、面板上面 */
+.vbar{position:fixed;left:12px;right:12px;bottom:calc(var(--sheetH) + var(--kb) + 10px);z-index:3;max-width:576px;margin:0 auto;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 4px;border-radius:22px;background:rgba(19,17,15,.78);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
+body.sheet-drag .vbar{transition:none}
+.vplay{flex:0 0 36px;width:36px;height:36px;border:0;border-radius:18px;background:transparent;color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
+.vplay .ic{width:20px;height:20px}
+.vbar input[type=range]{flex:1}
+.vtime{flex:0 0 auto;font-size:11.5px;color:var(--s300)}
+.th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(19,17,15,.75);color:var(--s50)}
+
 /* ---------- 面板 ---------- */
 .sheet{position:fixed;left:0;right:0;bottom:var(--kb);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(100dvh - var(--kb) - env(safe-area-inset-top))}
 .sheet-hd{flex-shrink:0;touch-action:pan-x;cursor:grab}
@@ -161,6 +170,7 @@ body.busy .sheet-body,body.busy .thumbs{pointer-events:none;opacity:.45}
 /* 提示（轉圈 → 打勾，可以左右滑掉），在面板上面 */
 #toast{position:fixed;left:50%;bottom:calc(var(--sheetH) + var(--kb) + 14px);transform:translate(-50%,10px);max-width:calc(100vw - 40px);display:flex;align-items:center;gap:9px;background:var(--s50);color:var(--bg);font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 #toast.drag{transition:none}
 .ti{display:none;flex:0 0 18px;width:18px;height:18px}
 .ti.spin{display:block;border-radius:50%;border:2.2px solid rgba(19,17,15,.15);border-top-color:var(--bg);animation:spin .7s linear infinite}
