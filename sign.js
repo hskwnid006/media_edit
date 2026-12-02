@@ -603,6 +603,7 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   sw.appendChild(lab);
   $('#sigOpacity').addEventListener('input', e => setSigLook({ opacity: +e.target.value }));
   $('#sigsBack').innerHTML = `${IC_SIG.back}<span>返回</span>`;
+  $('#drawCancel').innerHTML = `${IC_SIG.back}<span>返回</span>`;   // 返回＝不存，回到剛剛的畫面
   $('#undo').innerHTML = IC_SIG.undo; $('#redo').innerHTML = IC_SIG.redo; $('#padClear').innerHTML = IC_SIG.trash;
   render();
 })();
