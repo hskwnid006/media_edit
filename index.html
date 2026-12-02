@@ -154,15 +154,15 @@
     <span class="title" id="drawTitle">畫簽名</span>
     <span class="pill ghost" aria-hidden="true">取消</span>
   </div>
-  <div class="padwrap">
-    <i class="padline"></i>
-    <span class="padx" aria-hidden="true">×</span>
-    <span class="lbl padhint" id="padHint">Sign here</span>
-    <canvas id="pad" aria-label="用手指在這裡簽名"></canvas>
-    <div class="padbtns">
-      <button class="iconbtn" id="undo" aria-label="復原"></button>
-      <button class="iconbtn" id="redo" aria-label="重做"></button>
-      <button class="iconbtn" id="padClear" aria-label="全部擦掉"></button>
+  <!-- 畫紙固定 2:1，手機轉向只會整張放大縮小 -->
+  <div class="padwrap" id="padWrap">
+    <div class="paper" id="paper">
+      <canvas id="pad" aria-label="用手指在這裡簽名"></canvas>
+      <div class="padbtns">
+        <button class="iconbtn" id="undo" aria-label="復原"></button>
+        <button class="iconbtn" id="redo" aria-label="重做"></button>
+        <button class="iconbtn" id="padClear" aria-label="全部擦掉"></button>
+      </div>
     </div>
   </div>
   <div class="padtools">

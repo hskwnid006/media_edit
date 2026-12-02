@@ -294,7 +294,7 @@ async function makeSigFile(s) {
   const c = sigFit(s, SIG_EXPORT_W, Math.max(1, Math.round(SIG_EXPORT_W * (s.h / s.w))), SIG_EXPORT_INK, 0);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   if (!blob) throw new Error('png');
-  const data = { v: 1, id: s.id, created: s.created, w: s.w, h: s.h, strokes: s.strokes };
+  const data = { v: 1, id: s.id, created: s.created, u: s.u, w: s.w, h: s.h, strokes: s.strokes };
   const u8 = pngAddText(new Uint8Array(await blob.arrayBuffer()), SIG_CHUNK, JSON.stringify(data));
   return new File([u8], sigFileName(s, 0), { type: 'image/png', lastModified: s.created || Date.now() });
 }
@@ -333,7 +333,7 @@ async function importSigFiles(fileList) {
       if (!validSig(o)) { bad++; continue; }
       if (sig.list.some(x => x.id === o.id)) { dup++; continue; }
       if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名`); break; }
-      sig.list.unshift({ id: o.id, created: o.created || Date.now(), w: o.w, h: o.h, strokes: o.strokes });
+      sig.list.unshift({ id: o.id, created: o.created || Date.now(), u: o.u ? 1 : undefined, w: o.w, h: o.h, strokes: o.strokes });
       added++;
     } catch (e) { bad++; }
   }
@@ -347,7 +347,11 @@ async function importSigFiles(fileList) {
 
 /* ---------- 畫簽名 ---------- */
 const pad = $('#pad');
-const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, cssW: 0, cssH: 0, editing: null, start: '[]' };
+// 畫紙：固定 2:1 的橫長方形，座標用「畫紙單位」（寬 1000、高 500），不是螢幕像素。
+// 手機轉橫／轉直時，畫紙只是整張放大縮小，已經畫好的筆跡大小、位置都跟著一起變，不會跑掉或忽大忽小。
+const PAPER_W = 1000, PAPER_H = 500;
+const PEN_UNIT = 2.5;   // 粗細滑桿 1 格 = 畫紙 2.5 單位
+const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, k: 1, editing: null, start: '[]' };
 // 筆跡的外框（含筆的粗細）
 function strokesBox(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -357,39 +361,39 @@ function strokesBox(list) {
   }
   return { x0, y0, x1, y1 };
 }
-// 把筆跡（連同可以重做的）縮放、移到畫布中間；force＝一定置中（打開舊簽名來編輯），不然只有超出畫布時才動（例如手機從橫轉直）
-function fitStrokes(W, H, force) {
-  const all = draw.strokes.concat(draw.redo);
-  if (!all.length || !W || !H) return;
-  const b = strokesBox(all), m = 24;
-  const inside = b.x0 >= 0 && b.y0 >= 0 && b.x1 <= W && b.y1 <= H;
-  if (inside && !force) return;
-  const k = Math.min(1, (W - 2 * m) / Math.max(1, b.x1 - b.x0), (H - 2 * m) / Math.max(1, b.y1 - b.y0));
-  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  const tf = a => a.map((v, i) => (i % 3 === 0 ? round1((v - cx) * k + W / 2) : i % 3 === 1 ? round1((v - cy) * k + H / 2) : Math.round(v * k * 100) / 100));
-  draw.strokes = draw.strokes.map(tf); draw.redo = draw.redo.map(tf);
+// 打開存好的簽名來編輯：放到畫紙中間（新版存的照原本大小；舊版用螢幕像素存的放大到畫紙的八成）
+function placeOnPaper(s) {
+  const k = s.u ? Math.min(1, (PAPER_W - 60) / s.w, (PAPER_H - 60) / s.h) : Math.min(PAPER_W * 0.8 / s.w, PAPER_H * 0.8 / s.h);
+  return s.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1((v - s.w / 2) * k + PAPER_W / 2) : i % 3 === 1 ? round1((v - s.h / 2) * k + PAPER_H / 2) : Math.round(v * k * 100) / 100)));
 }
 function padCtx() { return pad.getContext('2d'); }
+// 畫紙在可用的空間裡置中、盡量放大（保持 2:1）
+function paperSize() {
+  const wr = $('#padWrap').getBoundingClientRect();
+  const pw = Math.floor(Math.min(wr.width, wr.height * PAPER_W / PAPER_H));
+  return { pw, ph: Math.floor(pw * PAPER_H / PAPER_W) };
+}
 // 畫布的像素大小要跟畫面上的大小一致，不然手指和筆跡會對不上。
 // iPhone 轉橫／轉直時，resize 事件常常比畫面排好還早，所以：畫面大小一變就重算（ResizeObserver），每次落筆前也再檢查一次
 function sizePad() {
-  const r = pad.getBoundingClientRect();
-  if (!r.width || !r.height) return;
+  const { pw, ph } = paperSize();
+  if (pw < 10 || ph < 10) return;
+  const paper = $('#paper');
+  paper.style.width = `${pw}px`; paper.style.height = `${ph}px`;
   draw.dpr = Math.min(3, window.devicePixelRatio || 1);
-  pad.width = Math.round(r.width * draw.dpr); pad.height = Math.round(r.height * draw.dpr);
-  if (draw.cssW && (Math.abs(draw.cssW - r.width) > 1 || Math.abs(draw.cssH - r.height) > 1)) fitStrokes(r.width, r.height, false);   // 手機轉向：筆跡不要跑到畫布外面
-  draw.cssW = r.width; draw.cssH = r.height;
+  pad.width = Math.round(pw * draw.dpr); pad.height = Math.round(ph * draw.dpr);
+  draw.k = pw / PAPER_W;
   redrawPad();
 }
 function padSizeWrong() {
-  const r = pad.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
-  return Math.abs(pad.width - Math.round(r.width * dpr)) > 1 || Math.abs(pad.height - Math.round(r.height * dpr)) > 1 || dpr !== draw.dpr;
+  const { pw } = paperSize(), dpr = Math.min(3, window.devicePixelRatio || 1);
+  return pw >= 10 && (Math.abs(pad.width - Math.round(pw * dpr)) > 1 || dpr !== draw.dpr);
 }
 function redrawPad() {
   const x = padCtx();
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.clearRect(0, 0, pad.width, pad.height);
-  x.setTransform(draw.dpr, 0, 0, draw.dpr, 0, 0);
+  x.setTransform(draw.dpr * draw.k, 0, 0, draw.dpr * draw.k, 0, 0);   // 之後都用畫紙單位畫
   inkStyle(x, SIG_INK);
   for (const a of draw.strokes) drawStroke(x, a, 1);
 }
@@ -399,7 +403,6 @@ function renderDraw() {
   $('#undo').disabled = !has;
   $('#redo').disabled = !draw.redo.length;
   $('#padClear').disabled = !has;
-  $('#padHint').hidden = has || !!draw.cur;
   $('#penWOut').textContent = String(draw.w).padStart(2, '0');
   setRangeFill($('#penW'));
 }
@@ -410,17 +413,12 @@ function openDraw(back, old) {
   pauseVideo();
   sig.back = back;
   draw.editing = old ? old.id : null;
-  draw.strokes = old ? old.strokes.map(a => a.slice()) : []; draw.redo = []; draw.cur = null;
-  draw.cssW = 0; draw.cssH = 0;
+  draw.strokes = old ? placeOnPaper(old) : []; draw.redo = []; draw.cur = null;
+  draw.start = JSON.stringify(draw.strokes);
   $('#drawTitle').textContent = old ? '編輯簽名' : '畫簽名';
   showPage('draw');
   renderDraw();
-  requestAnimationFrame(() => {
-    sizePad();
-    if (old) { fitStrokes(draw.cssW, draw.cssH, true); redrawPad(); }
-    draw.start = JSON.stringify(draw.strokes);
-    renderDraw();
-  });
+  requestAnimationFrame(sizePad);
 }
 const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start;
 function leaveDraw() { draw.editing = null; if (sig.back === 'editor') showPage('main'); else openSigs(); }
@@ -432,18 +430,19 @@ async function cancelDraw() {
 }
 
 const round1 = v => Math.round(v * 10) / 10;
-function padPoint(e) { const r = pad.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+// 手指位置 → 畫紙單位（px：1 單位是幾個螢幕像素）
+function padPoint(e) { const r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * PAPER_W, y: (e.clientY - r.top) / r.height * PAPER_H, px: r.width / PAPER_W }; }
 function addPadPoint(e) {
   const c = draw.cur, a = c.a, p = padPoint(e);
   if (a.length) {
-    const d = Math.hypot(p.x - a[a.length - 3], p.y - a[a.length - 2]);
+    const d = Math.hypot(p.x - a[a.length - 3], p.y - a[a.length - 2]) * p.px;   // 螢幕上移動了幾個像素
     if (d < 1.2) return;   // 太近的點不要（線才順）
     const dt = Math.max(1, e.timeStamp - c.t);
     c.v = 0.7 * c.v + 0.3 * (d / dt);   // 手指的速度（像素／毫秒）
   }
   c.t = e.timeStamp;
   // 粗細：Apple Pencil 看壓力；手指看速度（慢粗、快細，像真的筆）
-  const base = draw.w;
+  const base = draw.w * PEN_UNIT;
   const target = c.pen && e.pressure > 0 ? base * (0.35 + e.pressure * 1.1) : base * clamp(1.3 - c.v * 0.45, 0.45, 1.3);
   c.w = c.w == null ? target * 0.9 : c.w * 0.65 + target * 0.35;
   a.push(round1(p.x), round1(p.y), Math.round(c.w * 100) / 100);
@@ -457,7 +456,6 @@ pad.addEventListener('pointerdown', e => {
   try { pad.setPointerCapture(e.pointerId); } catch (err) {}
   draw.cur = { id: e.pointerId, a: [], t: e.timeStamp, v: 0, w: null, pen: e.pointerType === 'pen' };
   addPadPoint(e);
-  $('#padHint').hidden = true;
 });
 pad.addEventListener('pointermove', e => {
   if (!draw.cur || e.pointerId !== draw.cur.id) return;
@@ -496,7 +494,7 @@ async function saveDrawing() {
   let { x0, y0, x1, y1 } = strokesBox(draw.strokes);
   x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
   const strokes = draw.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1(v - x0) : i % 3 === 1 ? round1(v - y0) : v)));
-  const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), w: round1(x1 - x0), h: round1(y1 - y0), strokes };
+  const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), u: 1, w: round1(x1 - x0), h: round1(y1 - y0), strokes };   // u：座標是畫紙單位
   // 編輯：換掉原本那個（同一個位置；換新的 id，舊的備份檔匯入時會變成另一個）。已經放到照片上的不受影響
   const oldIdx = draw.editing ? sig.list.findIndex(x => x.id === draw.editing) : -1;
   const old = oldIdx >= 0 ? sig.list[oldIdx] : null;
@@ -565,7 +563,7 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   const onTurn = () => { for (const ms of [60, 250, 600, 1200]) setTimeout(settle, ms); };
   window.addEventListener('orientationchange', onTurn);
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onTurn);
-  if (window.ResizeObserver) new ResizeObserver(resized).observe(pad);
+  if (window.ResizeObserver) new ResizeObserver(resized).observe($('#padWrap'));
   // 不是畫簽名的畫面轉橫了：會蓋上「請把手機轉直」，影片先暫停
   const land = window.matchMedia(LANDSCAPE_PHONE);
   const onLand = () => { if (land.matches && state.page !== 'draw') pauseVideo(); onTurn(); };
@@ -592,4 +590,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, padSizeWrong, fitStrokes, sizePad, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, padSizeWrong, sizePad, PAPER_W, PAPER_H, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
