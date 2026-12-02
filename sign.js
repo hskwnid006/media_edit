@@ -9,7 +9,7 @@ const SIG_STYLE_KEY = 'media_edit_sig_style_v1';
 const SIG_ASKED_KEY = 'media_edit_sig_backup_asked_v1';
 const SIG_CHUNK = 'media-edit-signature';   // PNG 裡藏筆跡資料的標籤
 const SIG_MAX = 30;                         // 最多存幾個
-const SIG_INK = '#EFEDE9';                  // 畫的時候、清單裡的筆跡顏色（米白）
+const SIG_INK = '#F7F8F8';                  // 畫的時候、清單裡的筆跡顏色（冷白）
 const SIG_EXPORT_W = 1200;                  // 匯出 PNG 的寬度
 const SIG_EXPORT_INK = '#1A1917';           // 匯出 PNG 的筆跡顏色（深色，在相簿裡看得到）
 const SIG_RASTER_MAX = 4096;
@@ -182,7 +182,7 @@ function renderSigTab(cur) {
   const custom = $('#sigSwatches .sw.custom'), isCustom = !COLORS.includes(look.color);
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? look.color : '';
-  custom.style.color = isCustom ? (luminance(look.color) > 0.5 ? '#13110F' : '#fff') : '';
+  custom.style.color = isCustom ? (luminance(look.color) > 0.5 ? '#010102' : '#fff') : '';
   custom.querySelector('input').disabled = !st || state.busy;
 }
 function setSigLook(patch) {

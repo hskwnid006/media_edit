@@ -1,9 +1,10 @@
 /* 設計（2026/12/01 使用者選的 C 款：照片滿版＋從下面拉起來的面板，像 iPhone「地圖」）
-   配色：使用者選的「Soot」暖黑色階 — 底 #13110F、面板 950 #1E1C18、分隔線 900 #2A2925、字 50 #EFEDE9、次要字 400 #A7A49C
-   1. 不用藍色：主按鈕米白底＋深色字，次要按鈕細框線；純色、不用漸層／毛玻璃／emoji
+   配色（2026/12/02 使用者選的「Linear 極深黑」，取代原本的 Soot 暖黑）— 底 #010102、面板 950 #0F1011、次要面 900 #191A1B、
+   細線 800 #23252A、字 50 #F7F8F8、次要字 400 #8A8F98；靛紫 --accent #5E6AD2 只給主按鈕和焦點（選中的分頁、開關、選中的樣式）
+   1. 按鈕維持圓圓的膠囊形（使用者要求，不用 Linear 的小圓角）；層次用 1px 細線，純色、不用漸層／毛玻璃／emoji
    2. 小標籤用等寬英文大寫（STYLE、SIZE…），數字也用等寬字，像雜誌排版
    3. 字型用系統字（iPhone 是蘋方＋SF） */
-:root{--bg:#13110F;--s950:#1E1C18;--s900:#2A2925;--s800:#423F39;--s700:#58574F;--s600:#75746B;--s400:#A7A49C;--s300:#C1BEB6;--s50:#EFEDE9;--deep:#0C0B09;--danger:#E5735C;
+:root{--bg:#010102;--s950:#0F1011;--s900:#191A1B;--s800:#23252A;--s700:#34363C;--s600:#62666D;--s400:#8A8F98;--s300:#B4B8BF;--s50:#F7F8F8;--deep:#000000;--danger:#EB5757;--accent:#5E6AD2;--accent-press:#4F5BC0;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,"Roboto Mono",monospace;
   --sheetH:0px;--kb:0px;color-scheme:dark;
   --topgap:32px}   /* 上方按鈕離狀態列多遠：iPhone（iOS 26）會在狀態列下面加一段模糊，按鈕要放在模糊範圍外 */
@@ -21,14 +22,14 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .lbl{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--s600)}
 
 /* 按鈕 */
-.primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:25px;background:var(--s50);color:var(--bg);font-size:16px;font-weight:600;padding:0 18px}
-.primary:active{background:var(--s300)}
+.primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:25px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;padding:0 18px}
+.primary:active{background:var(--accent-press)}
 .primary:disabled{background:var(--s900);color:var(--s600)}
-.primary.danger{background:var(--danger);color:var(--bg)}
-.outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:50px;border:0;border-radius:25px;background:transparent;color:var(--s50);box-shadow:inset 0 0 0 1px var(--s700);font-size:16px;font-weight:600;padding:0 18px}
+.primary.danger{background:var(--danger);color:#fff}
+.outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:50px;border:0;border-radius:25px;background:transparent;color:var(--s50);box-shadow:inset 0 0 0 1px var(--s800);font-size:16px;font-weight:600;padding:0 18px}
 .outline:active{background:var(--s900)}
 .outline:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s900)}
-.outline.danger{color:var(--danger);box-shadow:inset 0 0 0 1px #6b3a2f}
+.outline.danger{color:var(--danger);box-shadow:inset 0 0 0 1px #4a2626}
 .outline .ic{width:18px;height:18px}
 
 /* ---------- 還沒選照片 ---------- */
@@ -43,7 +44,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--sheetH) + var(--kb));display:flex;align-items:center;justify-content:center;background:var(--deep);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
 #preview{display:block;max-width:100%;max-height:100%;touch-action:none;-webkit-touch-callout:none}
 .topbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:3}
-.pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(19,17,15,.72);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
+.pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(1,1,2,.72);box-shadow:inset 0 0 0 1px var(--s800);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
 .pill.mono{font-size:12.5px}
 
 /* 影片時間軸：浮在照片下緣、面板上面 */
@@ -55,7 +56,7 @@ body.sheet-drag .vbar{transition:none}
 .vplay .ic{width:20px;height:20px}
 .vbar input[type=range]{flex:1}
 .vtime{flex:0 0 auto;font-size:11.5px;color:var(--s300)}
-.th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(19,17,15,.75);color:var(--s50)}
+.th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(1,1,2,.75);color:var(--s50)}
 
 /* ---------- 面板 ---------- */
 .sheet{position:fixed;left:0;right:0;bottom:var(--kb);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(100dvh - var(--kb) - env(safe-area-inset-top))}
@@ -113,7 +114,7 @@ input[type=range]::-moz-range-track{height:2px;background:var(--s800)}
 input[type=range]::-moz-range-progress{height:2px;background:var(--s50)}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:9px;background:var(--s50)}
 .swatches{display:flex;flex-wrap:wrap;gap:10px}
-.sw{position:relative;width:26px;height:26px;border-radius:13px;border:1px solid rgba(239,237,233,.2);padding:0;overflow:hidden}
+.sw{position:relative;width:26px;height:26px;border-radius:13px;border:1px solid rgba(247,248,248,.16);padding:0;overflow:hidden}
 .sw.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50);overflow:visible}
 .sw.custom{display:flex;align-items:center;justify-content:center;background:transparent;color:var(--s400);border-style:dashed}
 .sw.custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
@@ -187,7 +188,7 @@ body.busy .sheet-body,body.busy .thumbs{pointer-events:none;opacity:.45}
 body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 #toast.drag{transition:none}
 .ti{display:none;flex:0 0 18px;width:18px;height:18px}
-.ti.spin{display:block;border-radius:50%;border:2.2px solid rgba(19,17,15,.15);border-top-color:var(--bg);animation:spin .7s linear infinite}
+.ti.spin{display:block;border-radius:50%;border:2.2px solid rgba(247,248,248,.2);border-top-color:var(--s50);animation:spin .7s linear infinite}
 .ti.done{display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--bg);animation:pop .25s ease-out}
 .ti.done svg{width:13px;height:13px;fill:none;stroke:var(--s50);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:draw .35s .1s ease-out forwards}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -196,13 +197,13 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 
 /* 讀照片時的灰色骨架：晚一點才淡入（很快讀完就不會閃一下），上面有一道柔和的光掃過 */
 .skel{position:relative;overflow:hidden;background:var(--s900)!important;animation:skin .2s .15s both}
-.skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(239,237,233,.06),transparent);animation:sheen 1.3s ease-in-out infinite}
+.skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(247,248,248,.06),transparent);animation:sheen 1.3s ease-in-out infinite}
 .stage.skel canvas{visibility:hidden}
 .th.skel{border-radius:9px}
 @keyframes skin{from{opacity:0}to{opacity:1}}
 @keyframes sheen{to{transform:translateX(100%)}}
 
-@media (hover:hover){.primary:hover:not(:disabled){background:var(--s300)}.outline:hover:not(:disabled){background:var(--s900)}}
+@media (hover:hover){.primary:hover:not(:disabled){background:var(--accent-press)}.outline:hover:not(:disabled){background:var(--s900)}}
 
 /* ---------- 我的簽名、畫簽名（整頁） ---------- */
 .page{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
@@ -271,3 +272,20 @@ body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 .rotate svg{width:56px;height:56px;fill:none;stroke:var(--s50);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px}
 .rotate-t{margin:0;font-size:20px;font-weight:700}
 .rotate-d{margin:0;color:var(--s400);font-size:14px}
+
+/* ---------- Linear 配色的細節（2026/12/02）：深色提示、1px 細線分層、靛紫只給主操作和焦點 ---------- */
+#toast{background:var(--s900);color:var(--s50);box-shadow:inset 0 0 0 1px var(--s800),0 6px 20px rgba(0,0,0,.5)}
+.ti.done{background:var(--accent)}.ti.done svg{stroke:#fff}
+.tab.on::after{background:var(--accent)}
+.switch:checked{background:var(--accent)}.switch:checked::before{background:#fff}
+.chip{box-shadow:inset 0 0 0 1px var(--s800)}
+.chip.on{background:var(--s800);color:var(--s50);box-shadow:inset 0 0 0 1px var(--accent)}
+.sheet{box-shadow:inset 0 1px 0 var(--s800)}
+.dlg{box-shadow:inset 0 1px 0 var(--s800)}
+.sigcard{box-shadow:inset 0 0 0 1px var(--s800)}
+.paper{box-shadow:inset 0 0 0 1px var(--s800)}
+.iconbtn{box-shadow:inset 0 0 0 1px var(--s800)}
+.pagebar .pill{background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800)}
+.pagebar .pill.solid{background:var(--accent);color:#fff;box-shadow:none}
+.pagebar .pill.solid:active{background:var(--accent-press)}
+.pagebar .pill:disabled{background:var(--s950);color:var(--s600);box-shadow:inset 0 0 0 1px var(--s800)}

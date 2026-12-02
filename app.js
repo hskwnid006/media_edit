@@ -414,7 +414,7 @@ function makeThumb(item) {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
   const ctx = ctx2d(c);
-  ctx.fillStyle = '#2A2925'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#191A1B'; ctx.fillRect(0, 0, c.width, c.height);
   if (item.prev) {
     const p = item.prev, s = Math.min(p.width, p.height);
     ctx.drawImage(p, (p.width - s) / 2, (p.height - s) / 2, s, s, 0, 0, c.width, c.height);
@@ -813,7 +813,7 @@ function textBox(W, H) {
 // 文字選取框左上角的刪除鈕位置
 function textDelPos(L, k) { const pad = 6 * k; return { x: L.cx - L.boxW / 2 - pad, y: L.cy - L.boxH / 2 - pad }; }
 function drawDelBtn(ctx, x, y, r, k) {
-  ctx.fillStyle = '#E5735C'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#EB5757'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
   const q = r * 0.4;
   ctx.beginPath(); ctx.moveTo(x - q, y - q); ctx.lineTo(x + q, y + q); ctx.moveTo(x + q, y - q); ctx.lineTo(x - q, y + q); ctx.stroke();
@@ -830,8 +830,8 @@ function drawPreview() {
   if (!it || !it.prev) {
     cv.width = 300; cv.height = 200;
     const ctx = ctx2d(cv);
-    ctx.fillStyle = '#0C0B09'; ctx.fillRect(0, 0, 300, 200);
-    ctx.fillStyle = '#A7A49C'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 300, 200);
+    ctx.fillStyle = '#8A8F98'; ctx.font = `15px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(it && it.error ? it.error : '', 150, 100);
     return;
   }
@@ -869,13 +869,13 @@ function drawSelection(ctx, it, W, H) {
       ctx.setLineDash([]);
       const r = 13 * k;
       // 左上：刪除
-      ctx.fillStyle = '#E5735C'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#EB5757'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
       const q = r * 0.4;
       ctx.beginPath(); ctx.moveTo(g.del.x - q, g.del.y - q); ctx.lineTo(g.del.x + q, g.del.y + q); ctx.moveTo(g.del.x + q, g.del.y - q); ctx.lineTo(g.del.x - q, g.del.y + q); ctx.stroke();
       // 右下：旋轉＋縮放
-      ctx.fillStyle = '#EFEDE9'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#13110F'; ctx.lineWidth = 2 * k;
+      ctx.fillStyle = '#F7F8F8'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#010102'; ctx.lineWidth = 2 * k;
       ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r * 0.48, -Math.PI * 0.9, Math.PI * 0.55); ctx.stroke();
       const ea = Math.PI * 0.55, ex = g.rot.x + Math.cos(ea) * r * 0.48, ey = g.rot.y + Math.sin(ea) * r * 0.48;
       ctx.beginPath(); ctx.moveTo(ex - r * 0.32, ey - r * 0.05); ctx.lineTo(ex, ey); ctx.lineTo(ex + r * 0.05, ey - r * 0.34); ctx.stroke();
@@ -1155,7 +1155,7 @@ function syncOutputs() {
   const isCustom = !COLORS.includes(T().color);
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? T().color : '';
-  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#13110F' : '#fff') : '';
+  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#010102' : '#fff') : '';
   document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === T().style));
 }
 
