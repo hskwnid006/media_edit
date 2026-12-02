@@ -27,7 +27,7 @@ for (const S of [180, 192, 512]) {
   x.fillStyle = BG; x.fillRect(0, 0, S, S);
   x.strokeStyle = INK; squiggle(x, 0.16 * S, 0.53 * S, 0.66 * S, 4, 0.05 * S, 0.19);
   document.body.appendChild(c);
-  const a = document.createElement('a'); a.download = `app-icon-${S}.png`; a.href = c.toDataURL('image/png'); a.textContent = `下載 ${S}×${S}`;
+  const a = document.createElement('a'); a.download = `app-icon-white-${S}.png`; a.href = c.toDataURL('image/png'); a.textContent = `下載 ${S}×${S}`;
   document.getElementById('links').appendChild(a);
 }
 </script>

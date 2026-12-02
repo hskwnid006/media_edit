@@ -352,11 +352,11 @@ async function importSigFiles(fileList) {
 
 /* ---------- 畫簽名 ---------- */
 const pad = $('#pad');
-// 畫紙：固定 2:1 的橫長方形，座標用「畫紙單位」（寬 1000、高 500），不是螢幕像素。
-// 手機轉橫／轉直時，畫紙只是整張放大縮小，已經畫好的筆跡大小、位置都跟著一起變，不會跑掉或忽大忽小。
-const PAPER_W = 1000, PAPER_H = 500;
+// 畫紙：填滿整個可以畫的區域（App 只能直著用，2026/12/02 使用者要求填滿）。
+// 座標用「畫紙單位」：寬固定 1000，高照畫紙的比例（draw.ph），不是螢幕像素；手機大小不同也是同一套座標。
+const PAPER_W = 1000;
 const PEN_UNIT = 2.5;   // 粗細滑桿 1 格 = 畫紙 2.5 單位
-const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, k: 1, editing: null, start: '[]' };
+const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1, k: 1, ph: 1600, editing: null, start: '[]' };
 // 筆跡的外框（含筆的粗細）
 function strokesBox(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -366,17 +366,17 @@ function strokesBox(list) {
   }
   return { x0, y0, x1, y1 };
 }
-// 打開存好的簽名來編輯：放到畫紙中間（新版存的照原本大小；舊版用螢幕像素存的放大到畫紙的八成）
+// 打開存好的簽名來編輯：放到畫紙中間（新版存的照原本大小；舊版用螢幕像素存的放大到畫紙寬度的八成）
 function placeOnPaper(s) {
-  const k = s.u ? Math.min(1, (PAPER_W - 60) / s.w, (PAPER_H - 60) / s.h) : Math.min(PAPER_W * 0.8 / s.w, PAPER_H * 0.8 / s.h);
-  return s.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1((v - s.w / 2) * k + PAPER_W / 2) : i % 3 === 1 ? round1((v - s.h / 2) * k + PAPER_H / 2) : Math.round(v * k * 100) / 100)));
+  const H = draw.ph;
+  const k = s.u ? Math.min(1, (PAPER_W - 60) / s.w, (H - 60) / s.h) : Math.min(PAPER_W * 0.8 / s.w, H * 0.8 / s.h);
+  return s.strokes.map(a => a.map((v, i) => (i % 3 === 0 ? round1((v - s.w / 2) * k + PAPER_W / 2) : i % 3 === 1 ? round1((v - s.h / 2) * k + H / 2) : Math.round(v * k * 100) / 100)));
 }
 function padCtx() { return pad.getContext('2d'); }
-// 畫紙在可用的空間裡置中、盡量放大（保持 2:1）
+// 畫紙填滿可以畫的區域
 function paperSize() {
   const wr = $('#padWrap').getBoundingClientRect();
-  const pw = Math.floor(Math.min(wr.width, wr.height * PAPER_W / PAPER_H));
-  return { pw, ph: Math.floor(pw * PAPER_H / PAPER_W) };
+  return { pw: Math.floor(wr.width), ph: Math.floor(wr.height) };
 }
 // 畫布的像素大小要跟畫面上的大小一致，不然手指和筆跡會對不上。
 // iPhone 轉橫／轉直時，resize 事件常常比畫面排好還早，所以：畫面大小一變就重算（ResizeObserver），每次落筆前也再檢查一次
@@ -388,11 +388,12 @@ function sizePad() {
   draw.dpr = Math.min(3, window.devicePixelRatio || 1);
   pad.width = Math.round(pw * draw.dpr); pad.height = Math.round(ph * draw.dpr);
   draw.k = pw / PAPER_W;
+  draw.ph = ph / draw.k;   // 畫紙高度（單位）
   redrawPad();
 }
 function padSizeWrong() {
-  const { pw } = paperSize(), dpr = Math.min(3, window.devicePixelRatio || 1);
-  return pw >= 10 && (Math.abs(pad.width - Math.round(pw * dpr)) > 1 || dpr !== draw.dpr);
+  const { pw, ph } = paperSize(), dpr = Math.min(3, window.devicePixelRatio || 1);
+  return pw >= 10 && (Math.abs(pad.width - Math.round(pw * dpr)) > 1 || Math.abs(pad.height - Math.round(ph * dpr)) > 1 || dpr !== draw.dpr);
 }
 function redrawPad() {
   const x = padCtx();
@@ -418,12 +419,16 @@ function openDraw(back, old) {
   pauseVideo();
   sig.back = back;
   draw.editing = old ? old.id : null;
-  draw.strokes = old ? placeOnPaper(old) : []; draw.redo = []; draw.cur = null;
-  draw.start = JSON.stringify(draw.strokes);
+  draw.strokes = []; draw.redo = []; draw.cur = null;
+  draw.start = '[]';
   $('#drawTitle').textContent = old ? '編輯簽名' : '畫簽名';
   showPage('draw');
   renderDraw();
-  requestAnimationFrame(sizePad);
+  requestAnimationFrame(() => {
+    sizePad();   // 先知道畫紙多大，舊簽名才放得到中間
+    if (old) { draw.strokes = placeOnPaper(old); draw.start = JSON.stringify(draw.strokes); redrawPad(); }
+    renderDraw();
+  });
 }
 const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start;
 function leaveDraw() { draw.editing = null; if (sig.back === 'editor') showPage('main'); else openSigs(); }
@@ -436,7 +441,7 @@ async function cancelDraw() {
 
 const round1 = v => Math.round(v * 10) / 10;
 // 手指位置 → 畫紙單位（px：1 單位是幾個螢幕像素）
-function padPoint(e) { const r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * PAPER_W, y: (e.clientY - r.top) / r.height * PAPER_H, px: r.width / PAPER_W }; }
+function padPoint(e) { const r = pad.getBoundingClientRect(), k = r.width / PAPER_W; return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k, px: k }; }
 function addPadPoint(e) {
   const c = draw.cur, a = c.a, p = padPoint(e);
   if (a.length) {
@@ -596,4 +601,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, padSizeWrong, sizePad, PAPER_W, PAPER_H, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, padSizeWrong, sizePad, PAPER_W, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
