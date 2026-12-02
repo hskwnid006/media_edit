@@ -362,12 +362,18 @@ async function importSigFiles(fileList) {
 const pad = $('#pad');
 const draw = { strokes: [], redo: [], cur: null, w: 6, dpr: 1 };
 function padCtx() { return pad.getContext('2d'); }
+// 畫布的像素大小要跟畫面上的大小一致，不然手指和筆跡會對不上。
+// iPhone 轉橫／轉直時，resize 事件常常比畫面排好還早，所以：畫面大小一變就重算（ResizeObserver），每次落筆前也再檢查一次
 function sizePad() {
   const r = pad.getBoundingClientRect();
-  if (!r.width) return;
+  if (!r.width || !r.height) return;
   draw.dpr = Math.min(3, window.devicePixelRatio || 1);
   pad.width = Math.round(r.width * draw.dpr); pad.height = Math.round(r.height * draw.dpr);
   redrawPad();
+}
+function padSizeWrong() {
+  const r = pad.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
+  return Math.abs(pad.width - Math.round(r.width * dpr)) > 1 || Math.abs(pad.height - Math.round(r.height * dpr)) > 1 || dpr !== draw.dpr;
 }
 function redrawPad() {
   const x = padCtx();
@@ -425,6 +431,7 @@ function addPadPoint(e) {
 pad.addEventListener('pointerdown', e => {
   if (draw.cur) return;   // 已經有一根手指在畫，第二根不理
   e.preventDefault();
+  if (padSizeWrong()) sizePad();
   try { pad.setPointerCapture(e.pointerId); } catch (err) {}
   draw.cur = { id: e.pointerId, a: [], t: e.timeStamp, v: 0, w: null, pen: e.pointerType === 'pen' };
   addPadPoint(e);
@@ -511,7 +518,10 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   const pw = $('#penW');
   pw.value = draw.w;
   pw.addEventListener('input', () => { draw.w = +pw.value; renderDraw(); });
-  window.addEventListener('resize', () => { if (state.page === 'draw') sizePad(); });
+  const resized = () => { if (state.page === 'draw' && !draw.cur && padSizeWrong()) sizePad(); };
+  window.addEventListener('resize', resized);
+  window.addEventListener('orientationchange', () => { for (const ms of [100, 300, 700]) setTimeout(resized, ms); });
+  if (window.ResizeObserver) new ResizeObserver(resized).observe(pad);
   // 編輯頁「簽名」分頁的顏色、透明度
   const sw = $('#sigSwatches');
   for (const c of COLORS) {
@@ -534,4 +544,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, rotateSig, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, padSizeWrong, rotateSig, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
