@@ -33,7 +33,7 @@
 | `manifest.json`、`app-icon-*.png` | 加到主畫面時的名稱和圖示 |
 | `version.json` | 目前的版本號；網站發現新版會自動重新載入 |
 | `tools/bump_version.py` | 每次改網站、上傳前執行，更新版本號 |
-| `tools/make_icons.py` | 產生主畫面圖示 |
+| `tools/make_icons.html` | 產生主畫面圖示（用瀏覽器打開、下載） |
 
 ## 在自己電腦上測試
 

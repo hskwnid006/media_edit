@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>產生主畫面圖示</title>
+<style>body{margin:24px;background:#0C0B09;color:#C1BEB6;font:15px -apple-system,sans-serif}canvas{margin:8px;border-radius:20%;vertical-align:top}a{color:#EFEDE9;margin-right:14px}</style>
+</head><body>
+<!-- 主畫面圖示：暖黑底、一個米白色的手寫簽名（2026/12/02 使用者選的 B 款）。用瀏覽器打開這個檔案，點下面的連結下載三個大小，放到 repo 最上層。 -->
+<p id="links"></p>
+<script>
+const INK = '#EFEDE9', DARK = '#13110F';
+// 擺線畫出連續的圈圈（像手寫簽名）＋底下一撇
+function squiggle(x, ox, oy, sc, loops, lw, amp) {
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const N = 260, pts = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, k = loops * 2 * Math.PI, env = Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.55 + 0.45;
+    pts.push([ox + (t - 0.055 * Math.sin(k * t)) * sc, oy + (-amp * env * Math.cos(k * t) - t * 0.07) * sc, (0.55 + 0.45 * (0.5 + 0.5 * Math.cos(k * t + 1))) * (1 - 0.35 * t)]);
+  }
+  for (let i = 1; i < pts.length; i++) { x.beginPath(); x.lineWidth = lw * pts[i][2]; x.moveTo(pts[i - 1][0], pts[i - 1][1]); x.lineTo(pts[i][0], pts[i][1]); x.stroke(); }
+  const P = t => [ox + (-0.04 + t * 1.12) * sc, oy + (0.2 - 0.1 * t + 0.05 * Math.sin(t * Math.PI)) * sc];
+  for (let i = 1; i <= 60; i++) {
+    const a = P((i - 1) / 60), b = P(i / 60);
+    x.beginPath(); x.lineWidth = lw * (1.05 - 0.8 * i / 60); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+  }
+}
+for (const S of [180, 192, 512]) {
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  x.fillStyle = DARK; x.fillRect(0, 0, S, S);
+  x.strokeStyle = INK; squiggle(x, 0.16 * S, 0.53 * S, 0.66 * S, 4, 0.05 * S, 0.19);
+  document.body.appendChild(c);
+  const a = document.createElement('a'); a.download = `app-icon-${S}.png`; a.href = c.toDataURL('image/png'); a.textContent = `下載 ${S}×${S}`;
+  document.getElementById('links').appendChild(a);
+}
+</script>
+</body></html>
