@@ -25,8 +25,9 @@
 <section id="empty" class="empty">
   <p class="lbl">Media Edit · 01</p>
   <h1>媒體編輯</h1>
-  <p class="lead">在照片和影片上加文字和圖片。<br>一次 1～5 個，只在這支手機處理，不會上傳。</p>
+  <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理，不會上傳。</p>
   <button class="primary" id="pick">選擇照片或影片</button>
+  <button class="outline" id="sigBtn">設計我的簽名</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
@@ -53,6 +54,7 @@
     <div class="sheet-body" id="sheetBody">
       <div class="tabs" role="tablist">
         <button class="tab on" data-tab="text" role="tab">文字</button>
+        <button class="tab" data-tab="sig" role="tab">簽名</button>
         <button class="tab" data-tab="img" role="tab">圖片</button>
         <button class="tab" data-tab="apply" role="tab">套用</button>
         <span class="no mono" id="photoNo">NO. 01</span>
@@ -72,6 +74,17 @@
           <div class="swatches" id="swatches"></div>
           <span class="lbl">Shadow</span>
           <div class="shadowrow"><input id="shadow" type="checkbox" class="switch" aria-label="陰影"></div>
+        </div>
+      </div>
+
+      <!-- 簽名：第一格「＋」畫新的，其他是存好的簽名，點一下放到這張；選中照片上的簽名才能調顏色、透明度 -->
+      <div class="panel" data-panel="sig" hidden>
+        <div class="siglist" id="sigList"></div>
+        <div class="grid" id="sigOpts">
+          <span class="lbl">Opacity</span>
+          <div class="num"><input id="sigOpacity" type="range" min="10" max="100" step="5" aria-label="簽名透明度"><output id="sigOpacityOut" class="mono"></output></div>
+          <span class="lbl">Color</span>
+          <div class="swatches" id="sigSwatches"></div>
         </div>
       </div>
 
@@ -117,8 +130,51 @@
   </div>
 </section>
 
+<!-- 我的簽名（清單） -->
+<section id="sigs" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill" id="sigsBack">返回</button>
+    <span class="sp"></span>
+    <button class="pill" id="sigImport">匯入</button>
+    <button class="pill" id="sigExportAll">匯出</button>
+  </div>
+  <div class="pagebody">
+    <p class="lbl" id="sigsLbl">My Signatures · 00</p>
+    <h1>我的簽名</h1>
+    <p class="lead" id="sigsLead">用手指畫出自己的簽名，之後可以放到照片和影片上當浮水印。</p>
+    <div class="siggrid" id="sigGrid"></div>
+  </div>
+  <div class="pagefoot"><button class="primary" id="sigNew">畫一個新簽名</button></div>
+</section>
+
+<!-- 畫簽名 -->
+<section id="draw" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill" id="drawCancel">取消</button>
+    <span class="title">畫簽名</span>
+    <span class="pill ghost" aria-hidden="true">取消</span>
+  </div>
+  <div class="padwrap">
+    <i class="padline"></i>
+    <span class="padx" aria-hidden="true">×</span>
+    <span class="lbl padhint" id="padHint">Sign here</span>
+    <canvas id="pad" aria-label="用手指在這裡簽名"></canvas>
+    <div class="padbtns">
+      <button class="iconbtn" id="undo" aria-label="復原"></button>
+      <button class="iconbtn" id="redo" aria-label="重做"></button>
+      <button class="iconbtn" id="padClear" aria-label="全部擦掉"></button>
+    </div>
+  </div>
+  <div class="padtools">
+    <span class="lbl">Width</span>
+    <div class="num"><input id="penW" type="range" min="2" max="16" step="1" aria-label="筆的粗細"><output id="penWOut" class="mono"></output></div>
+  </div>
+  <div class="pagefoot"><button class="primary" id="drawSave" disabled>儲存</button></div>
+</section>
+
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
+<input type="file" id="sigFile" class="vh" accept="image/png,.png" multiple>
 
 <!-- 清除前確認 -->
 <div id="confirm" class="dlg-bg" hidden>
@@ -129,11 +185,21 @@
     <button class="outline wide" id="confirmCancel">取消</button>
   </div>
 </div>
+<!-- 共用的確認視窗（刪除簽名、匯出備份…） -->
+<div id="ask" class="dlg-bg" hidden>
+  <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="askT">
+    <p class="dlg-t" id="askT"></p>
+    <p class="dlg-d" id="askD"></p>
+    <button class="primary" id="askOk"></button>
+    <button class="outline wide" id="askCancel"></button>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon"></span><span id="toastText"></span></div>
 
 <script src="vendor/jpeg-encoder.js"></script>
 <script src="meta.js"></script>
 <script src="app.js"></script>
 <script src="video.js"></script>
+<script src="sign.js"></script>
 </body>
 </html>

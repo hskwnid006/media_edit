@@ -48,7 +48,8 @@ const state = {
   pending: null,  // 做好、等著按「存到相簿」的照片（item[]）
   pendingReload: false,
   loading: 0,     // 還在讀的照片張數（顯示灰色骨架）
-  tab: 'text',    // 面板目前的分頁：text／img／apply
+  tab: 'text',    // 面板目前的分頁：text／sig／img／apply
+  page: 'main',   // 目前的頁面：main（首頁或編輯）／sigs（我的簽名）／draw（畫簽名），後兩個在 sign.js
   pullFrom: null, // 「從其他張套用」選中的那張照片 id
 };
 let nextId = 1;
@@ -285,6 +286,7 @@ function drawStickers(ctx, W, H, list) {
     ctx.save();
     ctx.translate(s.cx * W, s.cy * H);
     ctx.rotate(s.rot);
+    if (s.sig) { drawSigSticker(ctx, s, W); ctx.restore(); continue; }   // 我的簽名（sign.js）：照這個大小重新畫筆跡
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     if (!s.shape || s.shape === 'rect') {
@@ -308,6 +310,7 @@ function setShape(s, shape) {
   render();
 }
 function cycleShape(s) {
+  if (s.sig) return;   // 簽名不換形狀
   const i = SHAPES.indexOf(s.shape || 'rect');
   setShape(s, SHAPES[(i + 1) % SHAPES.length]);
 }
@@ -616,8 +619,10 @@ function updateSheetH() {
 function renderInner() {
   const has = state.items.length > 0 || state.loading > 0;
   $('#stage').classList.toggle('skel', !state.items.length && state.loading > 0);
-  $('#empty').hidden = has;
-  $('#work').hidden = !has;
+  const onMain = state.page === 'main';
+  $('#empty').hidden = has || !onMain;
+  $('#work').hidden = !has || !onMain;
+  document.body.classList.toggle('on-page', !onMain);
   $('#clear').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
@@ -636,11 +641,12 @@ function renderInner() {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });
   // 圖片
-  const selSticker = state.sel && state.sel.type === 'sticker';
+  const selSticker = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && !s.sig));
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickCount').textContent = `Images · ${cur ? cur.stickers.length : 0}`;
+  $('#stickCount').textContent = `Images · ${cur ? cur.stickers.filter(s => !s.sig).length : 0}`;
   renderStickerList(cur);
+  if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
   // 套用到其他張
   const others = state.items.filter(it => it !== cur && !it.error).length;
   const hasSt = !!(cur && cur.stickers.length);
@@ -733,6 +739,7 @@ function renderStickerList(cur) {
   if (!cur) return;
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   for (const st of cur.stickers) {
+    if (st.sig) continue;   // 簽名在「簽名」分頁
     if (!st.thumb) {
       const c = makeCanvas(Math.round(54 * dpr), Math.round(54 * dpr)), x = c.getContext('2d');
       const side = Math.min(st.src.width, st.src.height);
@@ -1012,7 +1019,7 @@ cv.addEventListener('pointerdown', e => {
       const wasSelected = !!(state.sel && state.sel.type === 'sticker' && state.sel.id === s.id);
       it.stickers.splice(i, 1); it.stickers.push(s);   // 點到的移到最上面
       state.sel = { type: 'sticker', id: s.id };
-      state.tab = 'img';
+      state.tab = s.sig ? 'sig' : 'img';
       gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false, tapToCycle: wasSelected };
       schedulePreview(); render();
       return;
@@ -1093,7 +1100,7 @@ function copyEdit(src, dst, withStickers) {
   if (withStickers) {
     // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
     const srcShort = Math.min(src.w, src.h) || 1, short = Math.min(dst.w, dst.h) || 1;
-    dst.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, id: nextId++, w: st.w * src.w / srcShort * short / (dst.w || 1) }));
+    dst.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, _r: null, id: nextId++, w: st.w * src.w / srcShort * short / (dst.w || 1) }));
   }
   dst.result = null;
 }
@@ -1315,7 +1322,7 @@ async function checkNewVersion() {
     const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
     await Promise.all(regs.map(r => r.update()));
   } catch (e) {}
-  if (state.items.length || state.busy) state.pendingReload = true;
+  if (state.items.length || state.busy || state.page !== 'main') state.pendingReload = true;   // 正在編輯或畫簽名：先不換
   else location.reload();
 }
 checkNewVersion();
