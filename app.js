@@ -639,7 +639,7 @@ function renderInner() {
   $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
   const ck = cur && `${cur.id}:${cur.texts.indexOf(cur.t)}`;
   if (controlsFor !== ck) { controlsFor = ck; loadControls(); }
-  renderTextList(cur);
+  renderAddText(cur);
   renderThumbs();
   drawPreview();
   syncTimeline();
@@ -867,29 +867,9 @@ function hitTextAt(it, p, W, H, tol, k) {
   }
   return null;
 }
-// 文字分頁最上面：每一串字一個小按鈕，加上「＋ 新增文字」
-function renderTextList(cur) {
-  const box = $('#textList');
-  box.textContent = '';
-  if (!cur) return;
-  const named = cur.texts.filter(t => (t.text || '').trim() || t === cur.t);
-  if (named.length > 1 || (named.length === 1 && (named[0].text || '').trim())) {
-    named.forEach((t, i) => {
-      const b = document.createElement('button');
-      b.className = 'chip tchip' + (t === cur.t ? ' on' : '');
-      const label = (t.text || '').trim();
-      b.textContent = label ? (label.length > 8 ? label.slice(0, 8) + '…' : label) : `文字 ${i + 1}`;
-      b.disabled = state.busy;
-      b.addEventListener('click', () => { selectText(cur, t); render(); });
-      box.appendChild(b);
-    });
-  }
-  const add = document.createElement('button');
-  add.className = 'chip tchip add';
-  add.innerHTML = `${IC.plus}<span>新增文字</span>`;
-  add.disabled = state.busy || !(cur.t.text || '').trim();   // 這串打了字才能再加一串
-  add.addEventListener('click', addText);
-  box.appendChild(add);
+// 輸入框右邊的「＋ 新增文字」：這串打了字才能按
+function renderAddText(cur) {
+  $('#addText').disabled = state.busy || !cur || !(cur.t.text || '').trim();
 }
 
 function drawPreview() {
@@ -1278,6 +1258,7 @@ $('#file').addEventListener('change', async e => {
   await addFiles(e.target.files);
   e.target.value = '';   // 同一張照片可以再選一次
 });
+$('#addText').addEventListener('click', addText);
 $('#addSticker').addEventListener('click', () => { if (!state.busy) $('#stickerFile').click(); });
 $('#stickerFile').addEventListener('change', async e => {
   await addStickers(e.target.files);

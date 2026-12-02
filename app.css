@@ -291,12 +291,14 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .topbar .pill.icon .ic,.pagebar .pill.icon .ic{margin:0}
 /* 第幾張（1 / 3）：放在分頁列右邊的小膠囊，不擋照片 */
 .tabs .cnt{margin-left:auto;margin-bottom:9px;height:22px;line-height:22px;padding:0 9px;border-radius:11px;background:var(--s900);color:var(--s400);font-size:11px;letter-spacing:.06em;white-space:nowrap}
-/* 文字分頁最上面：每一串字一個小按鈕＋「新增文字」 */
-.textlist{display:flex;gap:8px;overflow-x:auto;margin:0 -22px;padding:12px 22px 0}
-.tchip{height:30px;padding:0 12px;font-size:13px;display:inline-flex;align-items:center;gap:4px}
-.tchip.add{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:transparent}
-.tchip.add:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
-.tchip.add .ic{width:14px;height:14px}
+/* 輸入框＋右邊的「＋ 新增文字」 */
+.textrow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--s900)}
+.textrow .bigtext{flex:1;min-width:0;border-bottom:0}
+.textrow:focus-within{border-bottom-color:var(--s600)}
+.addtext{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 12px 0 9px;border:0;border-radius:16px;background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.addtext .ic{width:14px;height:14px}
+.addtext:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
+.addtext:active{background:#E8F0FA}
 /* 面板底下再往下塗一大塊同色：就算量不準、下面還空一條，顏色也跟面板一樣 */
 .sheet::after{content:"";position:absolute;left:0;right:0;top:100%;height:200px;background:var(--s950);pointer-events:none}
 .savebar{position:relative}

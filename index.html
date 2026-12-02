@@ -65,8 +65,11 @@
 
       <!-- 文字 -->
       <div class="panel" data-panel="text">
-        <div class="textlist" id="textList"></div>
-        <input id="text" class="bigtext" type="text" maxlength="60" placeholder="輸入文字" autocomplete="off" enterkeyhint="done" aria-label="浮水印文字">
+        <!-- 輸入框右邊：再加一串字（要改哪一串，直接點照片上的字） -->
+        <div class="textrow">
+          <input id="text" class="bigtext" type="text" maxlength="60" placeholder="輸入文字" autocomplete="off" enterkeyhint="done" aria-label="浮水印文字">
+          <button class="addtext" id="addText"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>新增文字</span></button>
+        </div>
         <div class="grid">
           <span class="lbl">Style</span>
           <div class="opts" id="styles"></div>
