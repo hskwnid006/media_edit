@@ -11,15 +11,19 @@
   --topgap:32px}   /* 上方按鈕離狀態列多遠：iPhone（iOS 26）會在狀態列下面加一段模糊，按鈕要放在模糊範圍外 */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* 狀態列那一條固定塗上底色：iPhone（iOS 26）會取最上面固定元素的顏色來畫狀態列區域，首頁沒有東西時會變成灰色一條 */
-body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6;pointer-events:none}
+body::before{content:"";position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6;pointer-events:none}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
-html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+/* 整個 App 不捲動，所有大區塊都用 position:absolute 排在 body 裡（不用 fixed）。
+   原因：iPhone 主畫面 App 會把網頁高度算短一截（少一個狀態列的高度，JS 量出來放在 --short），fixed 的東西只能排在那個比較短的範圍裡、下面空一條；
+   把 html 拉高補回那一截，absolute 的東西就能排到螢幕最底下。 */
+html{margin:0;height:calc(100% + var(--short,0px));background:var(--bg);overflow:hidden}
+body{margin:0;height:100%;background:var(--bg);overflow:hidden;position:relative}
 body{color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 *{scrollbar-width:none}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-appearance:none;appearance:none}
 [hidden]{display:none!important}
-.vh{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}
+.vh{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0}
 .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .mono{font-family:var(--mono);letter-spacing:.06em}
 .lbl{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--s600)}
@@ -36,7 +40,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .outline .ic{width:18px;height:18px}
 
 /* ---------- 還沒選照片 ---------- */
-.empty{position:fixed;inset:0 0 calc(-1 * var(--botgap));background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
+.empty{position:absolute;inset:0 0 calc(-1 * var(--botgap));background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
 .empty h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
 .empty .lead{margin:0 0 30px;color:var(--s400);font-size:16px;line-height:1.6}
 .empty .primary{width:100%}
@@ -45,9 +49,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 
 /* ---------- 照片（滿版，在面板上面） ---------- */
 /* 照片不要從最頂端開始：iPhone（iOS 26）在狀態列下面有一段系統模糊，淺色主題時會把照片上緣蓋成霧白，所以照片從模糊下面開始 */
-.stage{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 12px);bottom:calc(var(--sheetH) + var(--kb));display:flex;align-items:center;justify-content:center;background:var(--deep);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
+.stage{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 12px);bottom:calc(var(--sheetH) + var(--kb));display:flex;align-items:center;justify-content:center;background:var(--deep);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
 #preview{display:block;max-width:100%;max-height:100%;touch-action:none;-webkit-touch-callout:none}
-.topbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:3}
+.topbar{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:3}
 .pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(255,255,255,.88);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
 .pill.mono{font-size:12.5px}
 .topbar .tl{display:flex;gap:8px}
@@ -59,7 +63,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 /* 影片時間軸：浮在照片下緣、面板上面 */
 /* 選到影片時，影片區往上讓出一條（64px），時間軸放在影片和面板中間，不會蓋到影片最下面的浮水印 */
 body.has-vbar .stage{bottom:calc(var(--sheetH) + var(--kb) + 64px)}
-.vbar{position:fixed;left:12px;right:12px;bottom:calc(var(--sheetH) + var(--kb) + 10px);z-index:3;max-width:576px;margin:0 auto;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 4px;border-radius:22px;background:var(--s950);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
+.vbar{position:absolute;left:12px;right:12px;bottom:calc(var(--sheetH) + var(--kb) + 10px);z-index:3;max-width:576px;margin:0 auto;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 4px;border-radius:22px;background:var(--s950);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
 body.sheet-drag .vbar{transition:none}
 .vplay{flex:0 0 36px;width:36px;height:36px;border:0;border-radius:18px;background:transparent;color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
 .vplay .ic{width:20px;height:20px}
@@ -68,7 +72,7 @@ body.sheet-drag .vbar{transition:none}
 .th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.88);color:var(--s50)}
 
 /* ---------- 面板 ---------- */
-.sheet{position:fixed;left:0;right:0;bottom:var(--sheetB);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(100dvh - var(--kb) - env(safe-area-inset-top))}
+.sheet{position:absolute;left:0;right:0;bottom:var(--sheetB);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(100dvh + var(--short,0px) - var(--kb) - env(safe-area-inset-top))}
 .sheet-hd{flex-shrink:0;touch-action:pan-x;cursor:grab}
 .grab{display:block;width:100%;height:24px;border:0;background:none;padding:9px 0 0;touch-action:none}
 .grab i{display:block;width:36px;height:5px;border-radius:3px;background:var(--s800);margin:0 auto}
@@ -183,7 +187,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 body.busy .sheet-body,body.busy .thumbs{pointer-events:none;opacity:.45}
 
 /* 清除前確認（背景暗色一次出現，不做淡入：iPhone 狀態列才不會變色） */
-.dlg-bg{position:fixed;inset:0 0 calc(-1 * var(--botgap));z-index:20;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center}
+.dlg-bg{position:absolute;inset:0 0 calc(-1 * var(--botgap));z-index:20;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center}
 .dlg{width:100%;max-width:600px;background:var(--s950);border-radius:24px 24px 0 0;padding:22px 22px max(calc(16px + env(safe-area-inset-bottom)), calc(var(--homeb) + 10px));animation:up .22s ease-out}
 .dlg .primary,.dlg .outline{width:100%;margin-top:10px}
 .dlg-t{margin:0 0 4px;font-size:18px;font-weight:700}
@@ -191,7 +195,7 @@ body.busy .sheet-body,body.busy .thumbs{pointer-events:none;opacity:.45}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 
 /* 提示（轉圈 → 打勾，可以左右滑掉），在面板上面 */
-#toast{position:fixed;left:50%;bottom:calc(var(--sheetH) + var(--kb) + 14px);transform:translate(-50%,10px);max-width:calc(100vw - 40px);display:flex;align-items:center;gap:9px;background:var(--s50);color:var(--bg);font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y;white-space:nowrap}
+#toast{position:absolute;left:50%;bottom:calc(var(--sheetH) + var(--kb) + 14px);transform:translate(-50%,10px);max-width:calc(100vw - 40px);display:flex;align-items:center;gap:9px;background:var(--s50);color:var(--bg);font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 #toast.drag{transition:none}
@@ -214,7 +218,7 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 @media (hover:hover){.primary:hover:not(:disabled){background:var(--primary-press)}.outline:hover:not(:disabled){background:var(--s900)}}
 
 /* ---------- 我的簽名、畫簽名（整頁） ---------- */
-.page{position:fixed;inset:0 0 calc(-1 * var(--botgap));z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
+.page{position:absolute;inset:0 0 calc(-1 * var(--botgap));z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
 .pagebar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:var(--topgap) 14px 0;min-height:42px}
 .pagebar .sp{flex:1}
 .pagebar{position:relative;z-index:1}
@@ -257,7 +261,7 @@ body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 /* 只能直著用（使用者 2026/12/02 決定）：手機橫著拿時，每個畫面都蓋上「請把手機轉直」（iPhone 網頁沒辦法鎖定方向，只能這樣） */
 .rotate{display:none}
 @media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
-  .rotate{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);text-align:center}
+  .rotate{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);text-align:center}
   #toast{display:none}
 }
 .rotate svg{width:56px;height:56px;fill:none;stroke:var(--s50);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px}
@@ -299,5 +303,3 @@ input[type=range]::-moz-range-thumb{background:#fff}
 .addtext .ic{width:14px;height:14px}
 .addtext:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .addtext:active{background:#E8F0FA}
-/* 編輯畫面：整頁底色＝面板的白色（iPhone 下面空一條時，那一條會顯示整頁底色，跟面板連在一起，不會露出灰色） */
-html.editing,html.editing body{background:var(--s950)}

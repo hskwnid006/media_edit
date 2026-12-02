@@ -629,8 +629,6 @@ function renderInner() {
   document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
-  // 編輯畫面：整頁底色換成面板的白色。iPhone 把網頁算短、下面空一條時，那一條顯示的是整頁底色，這樣就跟面板連成一片
-  document.documentElement.classList.toggle('editing', has && onMain);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
@@ -945,7 +943,7 @@ function measureTextNatural() {
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  return Math.round(window.innerHeight + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
+  return Math.round(window.innerHeight + shortPx + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight - ($('#bar').hidden ? 0 : $('#bar').offsetHeight));
 }
 function maxBodyH() {
   measureTextNatural();
@@ -1372,69 +1370,51 @@ function setKbVars() {
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
-    kbNow = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    // 鍵盤蓋住多少（從 body 最底下算起）。body 比網頁高 shortPx（見下面），所以要加回去；用 pageTop 是因為區塊都是 absolute（跟著頁面，不是跟著視窗）
+    const up = window.innerHeight - vv.height > 80;
+    kbNow = up ? Math.max(0, window.innerHeight + shortPx - vv.pageTop - vv.height) : 0;
+    if (!up && (window.scrollY || vv.pageTop)) window.scrollTo(0, 0);   // 鍵盤收起來：頁面不該停在捲動過的位置
     setKbVars();
     updateSheetH();
   };
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
 }
 /* iPhone 主畫面 App 的「下面空一條」：
-   實測（2026/12/02 使用者的 iPhone）：螢幕高 874，但網頁高度只有 812，差的 62 剛好是狀態列的高度 →
-   是 iOS 把網頁高度算錯（當成狀態列不透明），網頁被排在上面、下面空一條，而且超出網頁範圍的東西畫不出來（所以不能靠「往下伸」解決）。
-   做法：一發現高度少一截，就請 iOS 重新算一次（重寫 viewport 設定、捲回最上面、讓整頁重排），最多試幾次。
-   botGap／--botgap 那套「往下伸」只留給電腦測試（measureBottomGap(數字)），手機上一律是 0。 */
+   實測（2026/12/02 使用者的 iPhone，iOS 26）：螢幕高 874；App 一打開網頁高度是 874，不到一秒就變成 812，少的 62 剛好是狀態列的高度。
+   iOS 把網頁高度算短了，position:fixed 的東西只能排在 812 裡面，下面空一條。要 iOS 重算（改 viewport、重排…）試過都沒用。
+   做法（這是這個 iOS 問題常見的解法）：量出少了多少（shortPx），把 html 拉高補回去（CSS 的 --short），所有區塊改用 absolute 排在 body 裡，就能排到螢幕最底下。 */
 let botGap = 0;
+let shortPx = 0;
 const H0 = window.innerHeight;          // 一打開時的網頁高度（找問題用）
-const VIEWPORT0 = (document.querySelector('meta[name=viewport]') || {}).content || '';
-const vpFix = { tries: 0, total: 0, last: 0, timer: 0 };
 // 是不是從主畫面打開的 App（iOS 舊版用 navigator.standalone，新版也看 display-mode），而且是觸控手機
 function isHomeScreenApp() {
   const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
   return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
 }
-// 網頁比螢幕矮多少（只看：主畫面 App、直的、沒有鍵盤）。正常是 0
+// 網頁比螢幕矮多少（只看：主畫面 App、直的）。正常是 0。iPhone 的 innerHeight 不會因為鍵盤改變，所以不用管鍵盤
 function viewportShort() {
-  if (!isHomeScreenApp() || !screen.height || window.innerHeight <= window.innerWidth || kbNow > 0) return 0;
-  const ae = document.activeElement;
-  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.type !== 'range' && ae.type !== 'checkbox' && ae.type !== 'file' && ae.type !== 'color') return 0;   // 正在打字（鍵盤）
+  if (!isHomeScreenApp() || !screen.height || window.innerHeight <= window.innerWidth) return 0;
   const d = Math.round(screen.height - window.innerHeight);
   return d >= 20 && d <= 140 ? d : 0;
 }
-// 請 iOS 重新算網頁高度。每次換一種方法試（2026/12/02 實測：只在 viewport 後面加字、抖一下高度沒有用），結果記在 vpFix.log
-const KICKS = [
-  ['fit', m => { m.setAttribute('content', VIEWPORT0.replace('viewport-fit=cover', 'viewport-fit=contain')); requestAnimationFrame(() => requestAnimationFrame(() => m.setAttribute('content', VIEWPORT0))); }],   // 先改成不蓋到狀態列，再改回來
-  ['width', m => { m.setAttribute('content', VIEWPORT0.replace('width=device-width', `width=${window.innerWidth}`)); requestAnimationFrame(() => requestAnimationFrame(() => m.setAttribute('content', VIEWPORT0))); }],
-  ['remove', m => { const p = m.parentNode, nx = m.nextSibling; p.removeChild(m); requestAnimationFrame(() => p.insertBefore(m, nx)); }],   // 整個拿掉再放回去
-  ['reflow', () => { const b = document.body; b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; window.scrollTo(0, 1); window.scrollTo(0, 0); }],
-];
-function kickViewport() {
-  const m = document.querySelector('meta[name=viewport]');
-  const [name, fn] = KICKS[vpFix.total % KICKS.length];
-  const before = window.innerHeight;
-  try { if (m) fn(m); } catch (e) {}
-  vpFix.total++; vpFix.last = Date.now();
-  setTimeout(() => { vpFix.log = (vpFix.log || []).concat(`${name}:${before}→${window.innerHeight}`).slice(-8); }, 320);
-}
 function checkViewport() {
-  clearTimeout(vpFix.timer);
-  if (!viewportShort()) { vpFix.tries = 0; return; }
-  if (!vpFix.when) vpFix.when = `${state.items.length ? '有照片' : '沒照片'}/${state.page}/${vpFix.why || ''}`;   // 第一次發現變矮是什麼時候（找問題用）
-  if (vpFix.tries >= 4) return;          // 試過幾次還是不行就先停（下次切回 App、選完照片時再試）
-  vpFix.tries++;
-  kickViewport();
-  vpFix.timer = setTimeout(() => { updateSheetH(); checkViewport(); }, 350);
+  const d = viewportShort();
+  if (d !== shortPx) {
+    shortPx = d;
+    document.documentElement.style.setProperty('--short', `${d}px`);
+    updateSheetH();
+    if (typeof schedulePreview === 'function') schedulePreview();
+    window.dispatchEvent(new Event('resize'));   // 讓畫簽名的畫紙等跟著重算（下面的 resize 監聽會再進來一次，但 d 沒變就不會再做）
+  }
+  if (!kbNow && window.scrollY) window.scrollTo(0, 0);
 }
-function recheckViewport(e) {
-  vpFix.why = e && e.type ? e.type : 'timer';
-  if (Date.now() - vpFix.last < 2000 || vpFix.total >= 40) return;   // 剛試過（重算本身也會觸發 resize）就不要馬上重來，免得一直繞圈
-  vpFix.tries = 0; setTimeout(checkViewport, 60); setTimeout(checkViewport, 600);
-}
-// 會讓 iOS 把高度算錯的時機：剛打開、選完照片（系統的選照片畫面收起來）、切回 App、鍵盤收起來
+function recheckViewport() { checkViewport(); setTimeout(checkViewport, 80); setTimeout(checkViewport, 400); setTimeout(checkViewport, 1200); }
+// 高度會變的時機：剛打開（不到一秒就變矮）、選完照片、切回 App、轉向
 window.addEventListener('pageshow', recheckViewport);
 window.addEventListener('focus', recheckViewport);
-window.addEventListener('resize', () => { measureBottomGap(); recheckViewport(); });
+window.addEventListener('resize', checkViewport);
+window.addEventListener('scroll', () => { if (!kbNow && window.scrollY) window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckViewport(); });
-document.addEventListener('focusout', () => setTimeout(recheckViewport, 300));
 for (const id of ['#file', '#stickerFile']) { $(id).addEventListener('change', recheckViewport); $(id).addEventListener('cancel', recheckViewport); }
 window.addEventListener('orientationchange', () => setTimeout(recheckViewport, 300));
 recheckViewport();
@@ -1456,7 +1436,8 @@ function measureBottomGap(force) {
     if (n < 5) return;
     n = 0;
     const vv = window.visualViewport;
-    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜重算 ${vpFix.total} 次｜${(vpFix.log || []).join(' ')}｜變矮時 ${vpFix.when || '-'}｜版本 ${APP_VER}`;
+    const bb = document.body.getBoundingClientRect(), sb = $('#sheet').getBoundingClientRect();
+    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜補 ${shortPx}｜body ${Math.round(bb.top)}～${Math.round(bb.bottom)}｜面板底 ${Math.round(sb.bottom)}｜捲 ${Math.round(window.scrollY)}｜鍵盤 ${Math.round(kbNow)}｜版本 ${APP_VER}`;
     if (typeof ask === 'function') ask({ t: '畫面數字', d: txt, ok: '好', cancel: '關閉' });
     else toast(txt, 8000);
   });
@@ -1471,7 +1452,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, measureBottomGap, viewportShort, checkViewport, vpFix, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, measureBottomGap, viewportShort, checkViewport, get shortPx() { return shortPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */
