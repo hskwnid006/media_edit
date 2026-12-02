@@ -623,7 +623,8 @@ function renderInner() {
   $('#empty').hidden = has || !onMain;
   $('#work').hidden = !has || !onMain;
   document.body.classList.toggle('on-page', !onMain);
-  document.body.classList.toggle('page-draw', state.page === 'draw');   // 只有畫簽名可以橫著用
+  document.body.classList.toggle('page-draw', state.page === 'draw');   // 畫簽名、我的簽名可以橫著用
+  document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = !has || state.busy || state.loading > 0;
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);

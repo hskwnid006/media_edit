@@ -504,7 +504,10 @@ async function saveDrawing() {
   draw.editing = null;
   requestPersist();
   const fileReady = sigFile(s).catch(() => null);
-  if (sig.back === 'editor') { showPage('main'); addSigToItem(s); }
+  // 從編輯頁來的：放到照片上。手機還橫著：先到「我的簽名」（可以橫著看），不用使用者轉直；直的就直接回編輯頁
+  const land = window.matchMedia(LANDSCAPE_PHONE).matches;
+  if (sig.back === 'editor' && !old) addSigToItem(s);
+  if (sig.back === 'editor' && !land) showPage('main');
   else openSigs();
   toastDone(old ? '修改好了' : '簽名存好了');
   if (old) return;
