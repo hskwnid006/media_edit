@@ -12,8 +12,8 @@ const SIG_MAX = 30;                         // 最多存幾個
 const SIG_INK = '#1D1D1F';                  // 畫的時候、清單裡的筆跡顏色（深黑，淺色主題）
 const SIG_EXPORT_W = 1200;                  // 匯出 PNG 的寬度
 const SIG_EXPORT_INK = '#1A1917';           // 匯出 PNG 的筆跡顏色（深色，在相簿裡看得到）
-const SIG_RASTER_MAX = 4096;
-const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 520px) and (pointer: coarse)';   // 手機橫著拿（跟 app.css 一樣）                // 放到照片上時，簽名最多畫成多大（再大就放大顯示）
+const SIG_RASTER_MAX = 4096;                // 放到照片上時，簽名最多畫成多大（再大就放大顯示）
+const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 520px) and (pointer: coarse)';   // 手機橫著拿（跟 app.css 一樣）
 
 const IC_SIG = {
   undo: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
@@ -509,10 +509,8 @@ async function saveDrawing() {
   draw.editing = null;
   requestPersist();
   const fileReady = sigFile(s).catch(() => null);
-  // 從編輯頁來的：放到照片上。手機還橫著：先到「我的簽名」（可以橫著看），不用使用者轉直；直的就直接回編輯頁
-  const land = window.matchMedia(LANDSCAPE_PHONE).matches;
-  if (sig.back === 'editor' && !old) addSigToItem(s);
-  if (sig.back === 'editor' && !land) showPage('main');
+  // 從編輯頁來的：放到照片上、回編輯頁；從我的簽名來的：回我的簽名
+  if (sig.back === 'editor' && !old) { showPage('main'); addSigToItem(s); }
   else openSigs();
   toastDone(old ? '修改好了' : '簽名存好了');
   if (old) return;
@@ -572,9 +570,9 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   window.addEventListener('orientationchange', onTurn);
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onTurn);
   if (window.ResizeObserver) new ResizeObserver(resized).observe($('#padWrap'));
-  // 不是畫簽名的畫面轉橫了：會蓋上「請把手機轉直」，影片先暫停
+  // 轉橫了：會蓋上「請把手機轉直」，影片先暫停、畫到一半的那筆收起來
   const land = window.matchMedia(LANDSCAPE_PHONE);
-  const onLand = () => { if (land.matches && state.page !== 'draw') pauseVideo(); onTurn(); };
+  const onLand = () => { if (land.matches) { pauseVideo(); finishStuckStroke(); } onTurn(); };
   if (land.addEventListener) land.addEventListener('change', onLand);
   // 編輯頁「簽名」分頁的顏色、透明度
   const sw = $('#sigSwatches');
