@@ -36,23 +36,45 @@ async function envReport() {
   log('自製 10-bit HDR 畫面壓 HEVC Main10:', await tinyMain10Test());
 }
 
+// 一步一步試：能不能自己做出 10-bit HDR 畫面，能不能拿去壓 HEVC Main10（每一步分開記錄，看卡在哪）
 async function tinyMain10Test() {
-  try {
-    const w = 640, h = 360, cw = w / 2, ch = h / 2;
-    const buf = new Uint16Array(w * h + 2 * cw * ch);
-    buf.fill(512); buf.fill(400, 0, w * h);
-    const cs = { primaries: 'bt2020', transfer: 'hlg', matrix: 'bt2020-ncl', fullRange: false };
-    const f = new VideoFrame(buf, { format: 'I420P10', codedWidth: w, codedHeight: h, timestamp: 0, duration: 33333, colorSpace: cs });
-    let chunks = 0, meta = null, err = null;
-    const enc = new VideoEncoder({ output: (c, m) => { chunks++; if (m && m.decoderConfig) meta = m.decoderConfig; }, error: e => { err = e; } });
-    enc.configure({ codec: 'hvc1.2.4.L93.B0', width: w, height: h, bitrate: 2e6, framerate: 30 });
-    enc.encode(f, { keyFrame: true });
-    f.close();
-    await enc.flush();
-    enc.close();
-    if (err) return '失敗 ' + err.message;
-    return `${chunks ? '成功' : '沒有輸出'}（${chunks} 個片段，色彩標記 ${meta && meta.colorSpace ? JSON.stringify(meta.colorSpace) : '沒有'}）`;
-  } catch (e) { return '失敗 ' + e.message; }
+  const w = 640, h = 360, cw = w / 2, ch = h / 2;
+  const cs = { primaries: 'bt2020', transfer: 'hlg', matrix: 'bt2020-ncl', fullRange: false };
+  const res = [];
+  const ab = new ArrayBuffer((w * h + 2 * cw * ch) * 2);
+  const u16 = new Uint16Array(ab); u16.fill(512); u16.fill(400, 0, w * h);
+  const layout = [{ offset: 0, stride: w * 2 }, { offset: w * h * 2, stride: cw * 2 }, { offset: w * h * 2 + cw * ch * 2, stride: cw * 2 }];
+  const tries = [
+    ['I420P10＋ArrayBuffer', () => new VideoFrame(ab, { format: 'I420P10', codedWidth: w, codedHeight: h, timestamp: 0, duration: 33333, colorSpace: cs })],
+    ['I420P10＋Uint16Array', () => new VideoFrame(u16, { format: 'I420P10', codedWidth: w, codedHeight: h, timestamp: 0, duration: 33333, colorSpace: cs })],
+    ['I420P10＋layout', () => new VideoFrame(ab, { format: 'I420P10', codedWidth: w, codedHeight: h, timestamp: 0, duration: 33333, colorSpace: cs, layout })],
+    ['I420P10 不帶色彩標記', () => new VideoFrame(ab, { format: 'I420P10', codedWidth: w, codedHeight: h, timestamp: 0, duration: 33333 })],
+  ];
+  let frame = null;
+  for (const [name, mk] of tries) {
+    try { const f = mk(); res.push(`${name}：可以（format=${f.format}）`); if (!frame) frame = f; else f.close(); }
+    catch (e) { res.push(`${name}：不行（${e.name}: ${e.message}）`); }
+  }
+  // 8-bit 對照：確定 VideoFrame 本身能用
+  try { const f8 = new VideoFrame(new Uint8Array(w * h * 3 / 2), { format: 'I420', codedWidth: w, codedHeight: h, timestamp: 0 }); res.push('8-bit I420：可以'); f8.close(); }
+  catch (e) { res.push(`8-bit I420：不行（${e.name}: ${e.message}）`); }
+  if (frame) {
+    try {
+      let chunks = 0, meta = null, err = null;
+      const enc = new VideoEncoder({ output: (c, m) => { chunks++; if (m && m.decoderConfig) meta = m.decoderConfig; }, error: e => { err = e; } });
+      enc.configure({ codec: 'hvc1.2.4.L93.B0', width: w, height: h, bitrate: 2e6, framerate: 30 });
+      enc.encode(frame, { keyFrame: true });
+      await enc.flush(); enc.close();
+      res.push(err ? `壓 HEVC Main10：不行（${err.message}）` : `壓 HEVC Main10：${chunks ? '可以' : '沒有輸出'}（色彩標記 ${meta && meta.colorSpace ? JSON.stringify(meta.colorSpace) : '沒有'}）`);
+    } catch (e) { res.push(`壓 HEVC Main10：不行（${e.name}: ${e.message}）`); }
+    frame.close();
+  }
+  // HDR 畫布：Safari 有沒有支援 HDR 色彩空間的 canvas（另一條疊字的路）
+  for (const csName of ['rec2100-hlg', 'rec2100-pq', 'display-p3']) {
+    try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d', { colorSpace: csName }); res.push(`canvas ${csName}：${x && x.getContextAttributes().colorSpace === csName ? '可以' : '不行'}`); }
+    catch (e) { res.push(`canvas ${csName}：不行（${e.message}）`); }
+  }
+  return '\n  ' + res.join('\n  ');
 }
 
 /* ---------- 2. 讀影片、看解碼出來的畫面是什麼格式 ---------- */
@@ -90,6 +112,11 @@ async function onPick(f) {
       if (sw.ok10) { info.useSoftware = true; info.probe = sw; }
     }
     $('#runHdr').disabled = $('#runSdr').disabled = false;
+    if (!info.hdr) {
+      log('注意：這支影片不是 HDR（一般顏色）。要測 HDR 請換一支相簿裡有「HDR」標示的影片。');
+      status(`這支影片不是 HDR（${info.codec === 'avc' ? 'H.264、' : ''}一般顏色），請換一支有「HDR」標示的影片。如果找不到，可能是相機格式設成「最相容」`);
+      return;
+    }
     status(info.probe.ok10 ? '可以拿到 10-bit 畫面，按「保留 HDR 版」試試看' : '拿不到 10-bit 畫面，HDR 版可能會失敗，還是可以試');
   } catch (e) {
     log('讀取失敗:', e.message);
