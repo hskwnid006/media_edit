@@ -42,7 +42,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .empty .foot{position:absolute;left:28px;right:28px;bottom:calc(env(safe-area-inset-bottom) + 22px);text-align:center}
 
 /* ---------- 照片（滿版，在面板上面） ---------- */
-.stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--sheetH) + var(--kb));display:flex;align-items:center;justify-content:center;background:var(--deep);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
+/* 照片不要從最頂端開始：iPhone（iOS 26）在狀態列下面有一段系統模糊，淺色主題時會把照片上緣蓋成霧白，所以照片從模糊下面開始 */
+.stage{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap) - 8px);bottom:calc(var(--sheetH) + var(--kb));display:flex;align-items:center;justify-content:center;background:var(--deep);transition:bottom .42s cubic-bezier(.22,1,.36,1)}
 #preview{display:block;max-width:100%;max-height:100%;touch-action:none;-webkit-touch-callout:none}
 .topbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + var(--topgap));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:3}
 .pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(255,255,255,.88);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
