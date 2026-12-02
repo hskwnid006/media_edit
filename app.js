@@ -1376,28 +1376,66 @@ if (window.visualViewport) {
   };
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
 }
-/* iPhone（iOS 26）主畫面 App：網頁的可用高度沒有到螢幕最底下，下面會空出一條（顏色跟面板不一樣、按鈕離底部太遠）。
-   量出空出來多高（螢幕高度 − 網頁高度），讓面板、整頁畫面、確認視窗往下伸到螢幕最底，按鈕放在 Home 橫條上面。 */
+/* iPhone 主畫面 App 的「下面空一條」：
+   實測（2026/12/02 使用者的 iPhone）：螢幕高 874，但網頁高度只有 812，差的 62 剛好是狀態列的高度 →
+   是 iOS 把網頁高度算錯（當成狀態列不透明），網頁被排在上面、下面空一條，而且超出網頁範圍的東西畫不出來（所以不能靠「往下伸」解決）。
+   做法：一發現高度少一截，就請 iOS 重新算一次（重寫 viewport 設定、捲回最上面、讓整頁重排），最多試幾次。
+   botGap／--botgap 那套「往下伸」只留給電腦測試（measureBottomGap(數字)），手機上一律是 0。 */
 let botGap = 0;
-let gapProbe = null;
+const H0 = window.innerHeight;          // 一打開時的網頁高度（找問題用）
+const VIEWPORT0 = (document.querySelector('meta[name=viewport]') || {}).content || '';
+const vpFix = { tries: 0, total: 0, last: 0, timer: 0 };
 // 是不是從主畫面打開的 App（iOS 舊版用 navigator.standalone，新版也看 display-mode），而且是觸控手機
 function isHomeScreenApp() {
   const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
   return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
 }
+// 網頁比螢幕矮多少（只看：主畫面 App、直的、沒有鍵盤）。正常是 0
+function viewportShort() {
+  if (!isHomeScreenApp() || !screen.height || window.innerHeight <= window.innerWidth || kbNow > 0) return 0;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.type !== 'range' && ae.type !== 'checkbox' && ae.type !== 'file' && ae.type !== 'color') return 0;   // 正在打字（鍵盤）
+  const d = Math.round(screen.height - window.innerHeight);
+  return d >= 20 && d <= 140 ? d : 0;
+}
+// 請 iOS 重新算網頁高度
+function kickViewport() {
+  const m = document.querySelector('meta[name=viewport]');
+  if (m) m.setAttribute('content', VIEWPORT0 + (vpFix.total % 2 ? '' : ',shrink-to-fit=no'));   // 內容換一下才會重算（這個設定本身沒有作用）
+  const de = document.documentElement;
+  de.style.height = '100.1%'; void de.offsetHeight; de.style.height = '';
+  window.scrollTo(0, 0);
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  vpFix.total++; vpFix.last = Date.now();
+}
+function checkViewport() {
+  clearTimeout(vpFix.timer);
+  if (!viewportShort()) { vpFix.tries = 0; return; }
+  if (vpFix.tries >= 4) return;          // 試過幾次還是不行就先停（下次切回 App、選完照片時再試）
+  vpFix.tries++;
+  kickViewport();
+  vpFix.timer = setTimeout(() => { updateSheetH(); checkViewport(); }, 350);
+}
+function recheckViewport() {
+  if (Date.now() - vpFix.last < 2000 || vpFix.total >= 40) return;   // 剛試過（重算本身也會觸發 resize）就不要馬上重來，免得一直繞圈
+  vpFix.tries = 0; setTimeout(checkViewport, 60); setTimeout(checkViewport, 600);
+}
+// 會讓 iOS 把高度算錯的時機：剛打開、選完照片（系統的選照片畫面收起來）、切回 App、鍵盤收起來
+window.addEventListener('pageshow', recheckViewport);
+window.addEventListener('focus', recheckViewport);
+window.addEventListener('resize', () => { measureBottomGap(); recheckViewport(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckViewport(); });
+document.addEventListener('focusout', () => setTimeout(recheckViewport, 300));
+for (const id of ['#file', '#stickerFile']) { $(id).addEventListener('change', recheckViewport); $(id).addEventListener('cancel', recheckViewport); }
+window.addEventListener('orientationchange', () => setTimeout(recheckViewport, 300));
+recheckViewport();
+
+// （只給電腦測試）模擬「往下伸」的版面
 function measureBottomGap(force) {
-  let g = 0;
-  if (force != null) g = force;
-  else if (isHomeScreenApp() && window.innerHeight > window.innerWidth && screen.height) {
-    // 兩種量法取大的：網頁高度（innerHeight）、固定在畫面上的東西實際能到多低（top:0／bottom:0 的探測元素）
-    if (!gapProbe) { gapProbe = document.createElement('div'); gapProbe.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:1px;visibility:hidden;pointer-events:none'; document.body.appendChild(gapProbe); }
-    const fixedH = gapProbe.getBoundingClientRect().height;
-    g = Math.round(screen.height - Math.min(window.innerHeight, fixedH || window.innerHeight));
-  }
-  botGap = g > 0 && g < 140 ? g : 0;
+  botGap = force > 0 && force < 140 ? force : 0;
   const r = document.documentElement.style;
   r.setProperty('--botgap', `${botGap}px`);
-  r.setProperty('--homeb', botGap ? '26px' : '0px');   // 伸到底之後，按鈕跟螢幕底部的距離（Home 橫條的位置）
+  r.setProperty('--homeb', botGap ? '26px' : '0px');
   setKbVars();
   updateSheetH();
 }
@@ -1408,13 +1446,12 @@ function measureBottomGap(force) {
     const now = Date.now(); n = now - t0 < 600 ? n + 1 : 1; t0 = now;
     if (n < 5) return;
     n = 0;
-    const fh = gapProbe ? Math.round(gapProbe.getBoundingClientRect().height) : '-';
-    toast(`screen ${screen.height}・inner ${innerHeight}・fixed ${fh}・gap ${botGap}・app ${isHomeScreenApp() ? 'Y' : 'N'}・sa ${navigator.standalone}`, 8000);
+    const vv = window.visualViewport;
+    const txt = `螢幕 ${screen.width}×${screen.height}｜網頁 ${innerWidth}×${innerHeight}｜一打開 ${H0}｜看得到 ${vv ? Math.round(vv.height) : '-'}｜少 ${viewportShort()}｜重算 ${vpFix.total} 次｜App ${isHomeScreenApp() ? '是' : '否'}／${navigator.standalone}｜版本 ${APP_VER}`;
+    if (typeof ask === 'function') ask({ t: '畫面數字', d: txt, ok: '好', cancel: '關閉' });
+    else toast(txt, 8000);
   });
 })();
-window.addEventListener('resize', () => measureBottomGap());
-window.addEventListener('orientationchange', () => setTimeout(() => measureBottomGap(), 300));
-measureBottomGap();
 $('#saveOne').addEventListener('click', () => save('one'));
 $('#saveAll').addEventListener('click', () => save('all'));
 $('#go').addEventListener('click', () => { if (state.pending) shareFiles(state.pending.map(it => it.result).filter(Boolean)); });
@@ -1425,7 +1462,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, measureBottomGap, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, measureBottomGap, viewportShort, checkViewport, vpFix, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */
