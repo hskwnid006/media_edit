@@ -347,7 +347,8 @@ async function addFiles(fileList) {
   state.loading = files.length;
   render();
   for (const file of files) {
-    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: newTextSettings(), stickers: [], result: null, error: null };
+    const t0 = newTextSettings();
+    const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: t0, texts: [t0], stickers: [], result: null, error: null };   // texts：這張的每一串字；t：正在編輯的那一串
     try {
       if (isVideoFile(file)) { await addVideoItem(item); throw null; }   // 影片：讀資訊和第一個畫面（video.js）
       const d = await decodeImage(file);
@@ -463,10 +464,10 @@ async function renderJpeg(item, onProgress) {
   const meta = await readMeta(item.file);
   const colorSpace = meta.p3 && P3_OK ? 'display-p3' : 'srgb';
   const d = await decodeImage(item.file);
-  let layer = null, c = null;
+  let layers = [], c = null;
   try {
     const W = d.img.naturalWidth, H = d.img.naturalHeight;
-    layer = watermarkLayer(W, H, item.t, colorSpace);
+    layers = item.texts.map(t => ({ t, layer: watermarkLayer(W, H, t, colorSpace) })).filter(x => x.layer);
     const stripH = Math.max(8, Math.min(H, Math.floor(STRIP / W / 8) * 8));
     c = makeCanvas(W, stripH);
     const ctx = ctx2d(c, colorSpace, { willReadFrequently: true });
@@ -480,7 +481,7 @@ async function renderJpeg(item, onProgress) {
         drawStickers(ctx, W, H, item.stickers);
         ctx.restore();
       }
-      if (layer && layer.top < y + h && layer.top + layer.canvas.height > y) compositeLayer(ctx, layer, item.t, y);
+      for (const { t, layer } of layers) if (layer.top < y + h && layer.top + layer.canvas.height > y) compositeLayer(ctx, layer, t, y);
       enc.addRows(ctx.getImageData(0, 0, W, h, { colorSpace }).data, h);
       if (onProgress) onProgress((y + h) / H);
       await tick();
@@ -490,7 +491,7 @@ async function renderJpeg(item, onProgress) {
   } finally {
     releaseImage(d);
     freeCanvas(c);
-    if (layer) freeCanvas(layer.canvas);
+    for (const { layer } of layers) freeCanvas(layer.canvas);
   }
 }
 
@@ -503,7 +504,7 @@ async function renderPng(item) {
   ctx.drawImage(d.img, 0, 0, c.width, c.height);
   releaseImage(d);
   drawStickers(ctx, c.width, c.height, item.stickers);
-  drawWatermark(ctx, c.width, c.height, item.t);
+  for (const t of item.texts) drawWatermark(ctx, c.width, c.height, t);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   freeCanvas(c);
   if (!blob) throw new Error('照片太大，手機記憶體不夠');
@@ -511,7 +512,7 @@ async function renderPng(item) {
   return new File([blob], `${baseName}_wm.png`, { type: 'image/png', lastModified: item.file.lastModified || Date.now() });
 }
 
-const hasContent = it => !!(it.t.text || '').trim() || it.stickers.length > 0;
+const hasContent = it => it.texts.some(t => (t.text || '').trim()) || it.stickers.length > 0;
 
 // 把還沒做好的照片做出來（做好的存在 it.result，沒再修改就不用重做）
 async function renderItems(items, force) {
@@ -636,7 +637,9 @@ function renderInner() {
   $('#bar').hidden = false;
   const cur = state.items[state.cur];
   $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
-  if (controlsFor !== (cur && cur.id)) { controlsFor = cur && cur.id; loadControls(); }
+  const ck = cur && `${cur.id}:${cur.texts.indexOf(cur.t)}`;
+  if (controlsFor !== ck) { controlsFor = ck; loadControls(); }
+  renderTextList(cur);
   renderThumbs();
   drawPreview();
   syncTimeline();
@@ -653,7 +656,7 @@ function renderInner() {
   // 套用到其他張
   const others = state.items.filter(it => it !== cur && !it.error).length;
   const hasSt = !!(cur && cur.stickers.length);
-  const hasTx = !!(cur && (cur.t.text || '').trim());
+  const hasTx = hasText(cur);
   const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
   const U = unitOne(cur), ou = unitOf(state.items.filter(it => it !== cur && !it.error));
   $('#applyDesc').textContent = !others ? `只選了一個。多選幾個照片或影片之後，可以把這${U}的設定複製過去。`
@@ -819,11 +822,74 @@ function drawDelBtn(ctx, x, y, r, k) {
   const q = r * 0.4;
   ctx.beginPath(); ctx.moveTo(x - q, y - q); ctx.lineTo(x + q, y + q); ctx.moveTo(x + q, y - q); ctx.lineTo(x - q, y + q); ctx.stroke();
 }
+// 刪掉選中的這一串字（只剩一串時就清空它）
 function deleteText() {
-  T().text = '';
-  $('#text').value = '';
+  const it = state.items[state.cur];
+  if (!it) return;
+  if (it.texts.length > 1) {
+    it.texts.splice(it.texts.indexOf(it.t), 1);
+    it.t = it.texts[it.texts.length - 1];
+  } else it.t.text = '';
+  controlsFor = null;
   state.sel = null;
   onSettingChange();
+}
+// 新增一串字：沿用目前的樣式，放在照片中間（空白沒打字的先收掉）
+function addText() {
+  const it = state.items[state.cur];
+  if (!it || state.busy) return;
+  it.texts = it.texts.filter(t => (t.text || '').trim());
+  const t = Object.assign({}, it.t, { text: '', pos: 'custom', cx: 0.5, cy: 0.5 });
+  it.texts.push(t);
+  it.t = t;
+  state.sel = { type: 'text' };
+  state.tab = 'text';
+  controlsFor = null;
+  render();
+  $('#text').focus();
+}
+// 選一串字來編輯
+function selectText(it, t) {
+  if (it.t !== t) {
+    it.texts = it.texts.filter(x => x === t || (x.text || '').trim());   // 沒打字的空白那串收掉
+    it.t = t;
+    controlsFor = null;
+  }
+  state.sel = { type: 'text' };
+  state.tab = 'text';
+}
+// 照片上這個點碰到哪一串字（上面的先）
+function hitTextAt(it, p, W, H, tol, k) {
+  const probe = makeCanvas(1, 1).getContext('2d');
+  for (let i = it.texts.length - 1; i >= 0; i--) {
+    const L = wmLayout(probe, W, H, it.texts[i]);
+    if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) return it.texts[i];
+  }
+  return null;
+}
+// 文字分頁最上面：每一串字一個小按鈕，加上「＋ 新增文字」
+function renderTextList(cur) {
+  const box = $('#textList');
+  box.textContent = '';
+  if (!cur) return;
+  const named = cur.texts.filter(t => (t.text || '').trim() || t === cur.t);
+  if (named.length > 1 || (named.length === 1 && (named[0].text || '').trim())) {
+    named.forEach((t, i) => {
+      const b = document.createElement('button');
+      b.className = 'chip tchip' + (t === cur.t ? ' on' : '');
+      const label = (t.text || '').trim();
+      b.textContent = label ? (label.length > 8 ? label.slice(0, 8) + '…' : label) : `文字 ${i + 1}`;
+      b.disabled = state.busy;
+      b.addEventListener('click', () => { selectText(cur, t); render(); });
+      box.appendChild(b);
+    });
+  }
+  const add = document.createElement('button');
+  add.className = 'chip tchip add';
+  add.innerHTML = `${IC.plus}<span>新增文字</span>`;
+  add.disabled = state.busy || !(cur.t.text || '').trim();   // 這串打了字才能再加一串
+  add.addEventListener('click', addText);
+  box.appendChild(add);
 }
 
 function drawPreview() {
@@ -841,7 +907,7 @@ function drawPreview() {
   const ctx = ctx2d(cv);
   ctx.drawImage(it.prev, 0, 0);
   drawStickers(ctx, W, H, it.stickers);
-  drawWatermark(ctx, W, H, it.t);
+  for (const t of it.texts) drawWatermark(ctx, W, H, t);
   if (state.sel && !state.busy) drawSelection(ctx, it, W, H);
 }
 
@@ -964,8 +1030,7 @@ function hitAnything(p) {
   const sel = state.sel && state.sel.type === 'sticker' ? it.stickers.find(x => x.id === state.sel.id) : null;
   if (sel) { const g = stickerGeom(sel, W, H); if (dist(p, g.del) <= hr || dist(p, g.rot) <= hr) return true; }
   if (state.sel && state.sel.type === 'text') { const Lt = textBox(W, H); if (Lt && dist(p, textDelPos(Lt, k)) <= hr) return true; }
-  const L = textBox(W, H);
-  if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) return true;
+  if (hitTextAt(it, p, W, H, tol, k)) return true;
   return it.stickers.some(s => hitSticker(s, p, W, H, tol));
 }
 // 照片設成可以上下捲（touch-action: pan-y）；手指一碰到文字或梗圖就擋掉捲動，讓拖曳、兩指縮放旋轉正常
@@ -1006,11 +1071,11 @@ cv.addEventListener('pointerdown', e => {
       }
     }
   }
-  // 2. 文字（在最上層）
-  const L = textBox(W, H);
-  if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) {
-    state.sel = { type: 'text' };
-    state.tab = 'text';
+  // 2. 文字（在最上層；有好幾串時，點到哪串就選哪串）
+  const ht = hitTextAt(it, p, W, H, tol, k);
+  if (ht) {
+    selectText(it, ht);
+    const L = textBox(W, H);
     gesture = { mode: 'move', target: 'text', start: p, offX: p.x - L.cx, offY: p.y - L.cy, moved: false, changed: false };
     schedulePreview(); render();
     return;
@@ -1096,10 +1161,14 @@ cv.addEventListener('pointercancel', endPointer);
 window.addEventListener('resize', () => { if (bodyH > BODY_H) setBodyH(Math.min(bodyH, maxBodyH()), true); schedulePreview(); });
 
 /* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
-const hasText = it => !!(it && (it.t.text || '').trim());
+const hasText = it => !!(it && it.texts.some(t => (t.text || '').trim()));
 // 把 src 的編輯複製到 dst：withStickers＝文字和圖片（src 沒文字時只複製圖片，不清掉 dst 的字）、否則只有文字
 function copyEdit(src, dst, withStickers) {
-  if (hasText(src)) dst.t = Object.assign({}, src.t);
+  if (hasText(src)) {   // 所有文字一起複製（每串各自一份，之後各改各的）
+    dst.texts = src.texts.filter(t => (t.text || '').trim()).map(t => Object.assign({}, t));
+    const i = src.texts.filter(t => (t.text || '').trim()).indexOf(src.t);
+    dst.t = dst.texts[i >= 0 ? i : dst.texts.length - 1];
+  }
   if (withStickers) {
     // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
     const srcShort = Math.min(src.w, src.h) || 1, short = Math.min(dst.w, dst.h) || 1;
@@ -1222,7 +1291,8 @@ async function clearCurrentEdit() {
   const u = unitOne(it);
   if (!await ask({ t: `清除這${u}的編輯？`, d: `文字、簽名和圖片會從這${u}拿掉，${it.kind === 'video' ? '影片' : '照片'}本身還在。`, ok: '清除', danger: true })) return;
   pauseVideo();
-  it.t.text = '';
+  it.t = Object.assign({}, it.t, { text: '', pos: DEFAULTS.pos, cx: DEFAULTS.cx, cy: DEFAULTS.cy });
+  it.texts = [it.t];
   it.stickers = [];
   it.result = null;
   state.sel = null;
@@ -1352,7 +1422,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, measureBottomGap, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, measureBottomGap, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */

@@ -139,9 +139,11 @@ function buildVideoOverlay(item, w, h, rotation) {
   const dw = rot % 180 ? h : w, dh = rot % 180 ? w : h;
   const disp = makeCanvas(dw, dh), dctx = disp.getContext('2d');
   drawStickers(dctx, dw, dh, item.stickers);
-  const layer = watermarkLayer(dw, dh, item.t, 'srgb');
-  compositeLayer(dctx, layer, item.t);
-  if (layer) freeCanvas(layer.canvas);
+  for (const t of item.texts || [item.t]) {   // 每一串字
+    const layer = watermarkLayer(dw, dh, t, 'srgb');
+    compositeLayer(dctx, layer, t);
+    if (layer) freeCanvas(layer.canvas);
+  }
   const c = makeCanvas(w, h), cx = c.getContext('2d', { willReadFrequently: true });
   cx.translate(w / 2, h / 2); cx.rotate(-rot * Math.PI / 180); cx.drawImage(disp, -dw / 2, -dh / 2);
   freeCanvas(disp);

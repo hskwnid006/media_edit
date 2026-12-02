@@ -122,8 +122,9 @@ function addSigToItem(s) {
   const m = Math.min(W, H) * 0.04, hpx = w * W * ar;
   let cy = H - m - hpx / 2;
   // 右下角已經有文字：放在文字上面
-  if (hasText(it) && it.t.pos === 'br') {
-    const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, it.t);
+  const brText = it.texts.find(t => (t.text || '').trim() && t.pos === 'br');
+  if (brText) {
+    const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, brText);
     if (L) cy = L.cy - L.boxH / 2 - m * 0.5 - hpx / 2;
   }
   const st = {
