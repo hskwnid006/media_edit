@@ -1,11 +1,11 @@
 /* 設計（2026/12/01 使用者選的 C 款：照片滿版＋從下面拉起來的面板，像 iPhone「地圖」）
    配色（2026/12/02 使用者選的「Apple 鋁白」，取代原本的 Soot 暖黑）— 底 #F5F5F7（霧面鋁灰）、卡片和面板 950 #FFFFFF、
-   次要面 900 #E8E8ED、細線 800 #D2D2D7、字 50 #1D1D1F、次要字 400 #6E6E73；只用一個互動藍 #0066CC（主按鈕藍底白字、框線按鈕藍字藍框、滑桿、開關）
+   次要面 900 #E2E2E5、細線 800 #D2D2D7、字 50 #1D1D1F、次要字 400 #6E6E73；只用一個互動藍 #0066CC（主按鈕 #0071E3 藍底白字、框線按鈕藍字藍框、滑桿、開關）
    1. 按鈕是圓圓的膠囊形、零陰影；純色、不用漸層／毛玻璃／emoji
    （變數名稱 s950～s50 沿用原本「由底到字」的順序：s950＝面板、s50＝字）
    2. 小標籤用等寬英文大寫（STYLE、SIZE…），數字也用等寬字，像雜誌排版
    3. 字型用系統字（iPhone 是蘋方＋SF） */
-:root{--bg:#F5F5F7;--s950:#FFFFFF;--s900:#E8E8ED;--s800:#D2D2D7;--s700:#AEAEB2;--s600:#86868B;--s400:#6E6E73;--s300:#424245;--s50:#1D1D1F;--deep:#F5F5F7;--danger:#E30000;--accent:#0066CC;--primary:#0066CC;--primary-press:#0055AA;--on-primary:#FFFFFF;
+:root{--bg:#F5F5F7;--s950:#FFFFFF;--s900:#E2E2E5;--s800:#D2D2D7;--s700:#AEAEB2;--s600:#86868B;--s400:#6E6E73;--s300:#424245;--s50:#1D1D1F;--deep:#F5F5F7;--danger:#E30000;--accent:#0066CC;--primary:#0071E3;--primary-press:#0062C4;--on-primary:#FFFFFF;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,"Roboto Mono",monospace;
   --sheetH:0px;--kb:0px;color-scheme:light;
   --topgap:32px}   /* 上方按鈕離狀態列多遠：iPhone（iOS 26）會在狀態列下面加一段模糊，按鈕要放在模糊範圍外 */
