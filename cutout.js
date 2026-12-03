@@ -1,0 +1,187 @@
+'use strict';
+// 照片去背：把拍的、相簿裡的、別的繪圖 App 匯出的簽名照片，去掉白紙（或淺色）背景，只留筆跡，存成「我的簽名」。
+// 全部在這支手機上計算（不上傳、不用外部服務）。做法：
+//   1. 照片縮到最長邊 1600 來算。原本就是透明背景的 PNG：直接用它的透明度。
+//   2. 分區域找「紙」的亮度（每一小塊裡偏亮的那些點），拍照時一邊亮一邊暗也能各自判斷。
+//   3. 每個點比那一區的紙暗多少 → 筆跡有多濃 → 透明度。「去背強度」決定多淡的痕跡要當成背景去掉。
+//   4. 深色背景配淺色筆跡（例如黑底白字）：自動判斷，反過來算。
+//   5. 自動裁掉四周的空白。
+// 跟 sign.js 共用：sig、saveSigs、requestPersist、sigFile、askBackupOnce、openSigs、showPage、IC_SIG、SIG_MAX…
+
+const CUT_MAX = 1600;     // 計算用的最長邊
+const CUT_SAVE_MAX = 1200; // 存起來的最長邊（存在手機的 App 資料裡，太大會塞不下）
+const CUT_INK = [26, 25, 23];   // 單色時的筆跡顏色（之後放到照片上可以換任何顏色）
+
+const cut = { W: 0, H: 0, rgba: null, v: null, bg: null, hasAlpha: false, dark: false, strength: 40, mono: true, out: null, timer: 0 };
+const cutCv = $('#cutCanvas');
+
+// 讀照片、先算好每個點的亮度和背景
+async function openCut(file) {
+  if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名，先刪掉幾個`); return; }
+  let d;
+  try { d = await decodeImage(file); } catch (e) { toast('這張照片打不開'); return; }
+  try {
+    const w0 = d.img.naturalWidth, h0 = d.img.naturalHeight, k = Math.min(1, CUT_MAX / Math.max(w0, h0));
+    const W = Math.max(1, Math.round(w0 * k)), H = Math.max(1, Math.round(h0 * k));
+    const c = makeCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(d.img, 0, 0, W, H);
+    const rgba = x.getImageData(0, 0, W, H).data;
+    freeCanvas(c);
+    Object.assign(cut, { W, H, rgba, strength: 40, mono: true, out: null });
+    cutAnalyze();
+  } finally { releaseImage(d); }
+  showPage('cut');
+  renderCut();
+  cutRun();
+}
+
+function cutAnalyze() {
+  const { W, H, rgba } = cut, n = W * H;
+  // 原本就有透明的地方（透明背景的 PNG）
+  let clear = 0;
+  for (let i = 3; i < rgba.length; i += 4 * 7) if (rgba[i] < 240) clear++;
+  cut.hasAlpha = clear > n / 7 * 0.05;
+  // 亮度（0～1）；深色背景就反過來（讓「紙」一律是亮的）
+  const lum = new Float32Array(n), hist = new Uint32Array(64);
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    const L = (0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]) / 255;
+    lum[i] = L;
+    if ((i & 3) === 0) hist[Math.min(63, L * 64 | 0)]++;
+  }
+  let tot = 0; for (const h of hist) tot += h;
+  let acc = 0, med = 0; for (let b = 0; b < 64; b++) { acc += hist[b]; if (acc >= tot / 2) { med = (b + 0.5) / 64; break; } }
+  cut.dark = !cut.hasAlpha && med < 0.4;
+  if (cut.dark) for (let i = 0; i < n; i++) lum[i] = 1 - lum[i];
+  cut.v = lum;
+  // 分區域的「紙」亮度：每一塊取偏亮的那 10%（筆跡比紙暗），再跟鄰居比、抹平
+  const B = Math.max(16, Math.round(Math.max(W, H) / 40));
+  const gw = Math.ceil(W / B), gh = Math.ceil(H / B), g = new Float32Array(gw * gh);
+  const hb = new Uint32Array(64);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    hb.fill(0); let cnt = 0;
+    const x1 = Math.min(W, (gx + 1) * B), y1 = Math.min(H, (gy + 1) * B);
+    for (let y = gy * B; y < y1; y += 2) for (let x = gx * B; x < x1; x += 2) { hb[Math.min(63, lum[y * W + x] * 64 | 0)]++; cnt++; }
+    let a = 0, v = 1; for (let b = 63; b >= 0; b--) { a += hb[b]; if (a >= cnt * 0.1) { v = (b + 0.5) / 64; break; } }
+    g[gy * gw + gx] = v;
+  }
+  const g2 = new Float32Array(gw * gh), g3 = new Float32Array(gw * gh);
+  const at = (arr, x, y) => arr[clamp(y, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m = Math.max(m, at(g, x + dx, y + dy)); g2[y * gw + x] = m; }
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let s = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += at(g2, x + dx, y + dy); g3[y * gw + x] = s / 9; }
+  // 每個點的背景亮度（用四周的格子平滑內插）
+  const bg = new Float32Array(n);
+  for (let y = 0; y < H; y++) {
+    const fy = clamp(y / B - 0.5, 0, gh - 1), y0 = fy | 0, y1 = Math.min(gh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < W; x++) {
+      const fx = clamp(x / B - 0.5, 0, gw - 1), x0 = fx | 0, x1 = Math.min(gw - 1, x0 + 1), tx = fx - x0;
+      const a = g3[y0 * gw + x0] * (1 - tx) + g3[y0 * gw + x1] * tx, b = g3[y1 * gw + x0] * (1 - tx) + g3[y1 * gw + x1] * tx;
+      bg[y * W + x] = a * (1 - ty) + b * ty;
+    }
+  }
+  cut.bg = bg;
+}
+
+// 照目前的強度算出去背結果（裁好空白）
+function cutCompute() {
+  const { W, H, rgba, v, bg } = cut, n = W * H;
+  const t0 = 0.05 + 0.3 * cut.strength / 100, t1 = t0 + 0.16;
+  const A = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) {
+    let a;
+    if (cut.hasAlpha) {
+      a = rgba[i * 4 + 3] / 255;
+      if (a < t0) a = 0;
+    } else {
+      const b = Math.max(bg[i], 0.08), ink = clamp((b - v[i]) / b, 0, 1);
+      a = ink <= t0 ? 0 : ink >= t1 ? 1 : ((ink - t0) / (t1 - t0)) ** 2 * (3 - 2 * (ink - t0) / (t1 - t0));
+    }
+    A[i] = Math.round(a * 255);
+  }
+  // 裁空白：每一列、每一行至少要有幾個明顯的點才算（紙上零星的雜點不會把範圍撐大）
+  const need = Math.max(2, Math.round(Math.min(W, H) * 0.003));
+  const colC = new Uint32Array(W), rowC = new Uint32Array(H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (A[y * W + x] > 60) { colC[x]++; rowC[y]++; }
+  let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1;
+  while (x0 < W && colC[x0] < need) x0++;
+  while (x1 > x0 && colC[x1] < need) x1--;
+  while (y0 < H && rowC[y0] < need) y0++;
+  while (y1 > y0 && rowC[y1] < need) y1--;
+  if (x0 >= W || y0 >= H || x1 - x0 < 3 || y1 - y0 < 3) return null;
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.02) + 2;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  const c = makeCanvas(cw, ch), x = c.getContext('2d'), img = x.createImageData(cw, ch), o = img.data;
+  for (let y = 0; y < ch; y++) for (let xx = 0; xx < cw; xx++) {
+    const i = (y + y0) * W + xx + x0, q = (y * cw + xx) * 4;
+    if (cut.mono) { o[q] = CUT_INK[0]; o[q + 1] = CUT_INK[1]; o[q + 2] = CUT_INK[2]; }
+    else { o[q] = rgba[i * 4]; o[q + 1] = rgba[i * 4 + 1]; o[q + 2] = rgba[i * 4 + 2]; }
+    o[q + 3] = A[i];
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+function cutRun() {
+  if (cut.out) freeCanvas(cut.out);
+  cut.out = cutCompute();
+  drawCut();
+}
+function cutSchedule() { clearTimeout(cut.timer); cut.timer = setTimeout(cutRun, 30); }
+
+function drawCut() {
+  const wrap = $('#cutWrap').getBoundingClientRect(), empty = !cut.out;
+  $('#cutEmpty').hidden = !empty;
+  cutCv.hidden = empty;
+  $('#cutSave').disabled = empty;
+  if (empty || wrap.width < 10) return;
+  const o = cut.out, dpr = Math.min(3, window.devicePixelRatio || 1);
+  const k = Math.min(1, (wrap.width - 16) / o.width, (wrap.height - 16) / o.height) || 1;
+  const sc = Math.min(k, ((wrap.width - 16) / o.width), ((wrap.height - 16) / o.height));
+  const cw = Math.max(1, Math.round(o.width * sc)), ch = Math.max(1, Math.round(o.height * sc));
+  cutCv.style.width = `${cw}px`; cutCv.style.height = `${ch}px`;
+  cutCv.width = Math.round(cw * dpr); cutCv.height = Math.round(ch * dpr);
+  const x = cutCv.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(o, 0, 0, cutCv.width, cutCv.height);
+}
+function renderCut() {
+  const r = $('#cutStrength');
+  r.value = cut.strength; setRangeFill(r);
+  $('#cutStrengthOut').textContent = String(cut.strength).padStart(2, '0');
+  $('#cutStrengthRow').hidden = false;
+  document.querySelectorAll('#cutColor .chip').forEach(b => b.classList.toggle('on', (b.dataset.m === 'mono') === cut.mono));
+}
+
+// 存成「我的簽名」
+async function cutSave() {
+  if (!cut.out) return;
+  if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名，先刪掉幾個`); return; }
+  const o = cut.out, k = Math.min(1, CUT_SAVE_MAX / Math.max(o.width, o.height));
+  const c = makeCanvas(Math.max(1, Math.round(o.width * k)), Math.max(1, Math.round(o.height * k)));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(o, 0, 0, c.width, c.height);
+  const s = { id: 'sig' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), created: Date.now(), kind: 'img', mono: cut.mono, opacity: 100, w: c.width, h: c.height, img: c.toDataURL('image/png') };
+  freeCanvas(c);
+  sig.list.unshift(s);
+  if (!saveSigs()) { sig.list.shift(); return; }
+  requestPersist();
+  cutClose();
+  openSigs();
+  toastDone('簽名存好了');
+  await askBackupOnce(s, sigFile(s).catch(() => null));
+}
+function cutClose() {
+  if (cut.out) freeCanvas(cut.out);
+  Object.assign(cut, { rgba: null, v: null, bg: null, out: null });
+}
+
+(function initCut() {
+  $('#cutBack').innerHTML = IC_SIG.back;
+  $('#cutBack').addEventListener('click', () => { cutClose(); openSigs(); });
+  $('#cutStrength').addEventListener('input', e => { cut.strength = +e.target.value; renderCut(); cutSchedule(); });
+  document.querySelectorAll('#cutColor .chip').forEach(b => b.addEventListener('click', () => { cut.mono = b.dataset.m === 'mono'; renderCut(); cutRun(); }));
+  $('#cutSave').addEventListener('click', cutSave);
+  window.addEventListener('resize', () => { if (state.page === 'cut') drawCut(); });
+})();
+
+// 給自動測試用
+window.__cut = { cut, openCut, cutCompute, cutSave, cutRun };

@@ -31,8 +31,11 @@ const sig = {
   thumbs: new Map(),       // 清單用的小圖
 };
 
+// 簽名有兩種：手畫的（strokes：一筆一筆的軌跡）、照片去背的（kind 'img'：img 是去背後的 PNG，mono＝單色可換顏色）
 function validSig(o) {
-  return !!o && typeof o.id === 'string' && o.w > 0 && o.h > 0 && Array.isArray(o.strokes) && o.strokes.length > 0
+  if (!o || typeof o.id !== 'string' || !(o.w > 0) || !(o.h > 0)) return false;
+  if (o.kind === 'img') return typeof o.img === 'string' && o.img.startsWith('data:image/png;base64,');
+  return Array.isArray(o.strokes) && o.strokes.length > 0
     && o.strokes.every(a => Array.isArray(a) && a.length >= 3 && a.length % 3 === 0 && a.every(v => typeof v === 'number' && isFinite(v)));
 }
 function loadSigs() {
@@ -82,7 +85,38 @@ function drawStroke(ctx, a, k) {
   if (n === 1) { strokePiece(ctx, a, 0, k); return; }
   for (let i = 0; i < n; i++) strokePiece(ctx, a, i, k);
 }
+// 照片去背的簽名：解碼好的圖片（第一次用到時才解碼；解碼好之後重畫清單和照片）
+const sigImgs = new Map();
+function sigImg(s) {
+  let e = sigImgs.get(s.id);
+  if (!e) {
+    e = { img: new Image(), ready: false };
+    sigImgs.set(s.id, e);
+    e.img.onload = () => {
+      e.ready = true;
+      sig.thumbs.delete(s.id); sig.files.delete(s.id);
+      if (state.page === 'sigs') { renderSigs(); prepareExports(); }
+      render();
+    };
+    e.img.src = s.img;
+  }
+  return e.ready ? e.img : null;
+}
+const sigReady = s => s.kind !== 'img' || !!sigImg(s);
 function drawSigInk(ctx, s, k, color) {
+  if (s.kind === 'img') {
+    const im = sigImg(s);
+    if (!im) return;
+    const w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
+    if (s.mono === false) { ctx.drawImage(im, 0, 0, w, h); return; }   // 保留原本的顏色
+    const t = makeCanvas(w, h), tx = t.getContext('2d');   // 單色：只用透明度，塗上指定的顏色
+    tx.imageSmoothingQuality = 'high';
+    tx.drawImage(im, 0, 0, w, h);
+    tx.globalCompositeOperation = 'source-in';
+    tx.fillStyle = color; tx.fillRect(0, 0, w, h);
+    ctx.drawImage(t, 0, 0);
+    return;
+  }
   inkStyle(ctx, color);
   for (const a of s.strokes) drawStroke(ctx, a, k);
 }
@@ -106,7 +140,7 @@ function sigFit(s, w, h, color, pad = 0.12) {
 function drawSigSticker(ctx, st, W) {
   const dw = st.w * W, dh = dw * st.ar;
   const px = clamp(Math.round(dw / 4) * 4, 8, SIG_RASTER_MAX);
-  const key = `${px}|${st.color}`;
+  const key = `${px}|${st.color}|${sigReady(st.sig)}`;
   if (!st._r || st._r.key !== key) st._r = { key, c: sigCanvas(st.sig, px, st.color) };
   ctx.globalAlpha = clamp(st.opacity / 100, 0, 1);
   ctx.drawImage(st._r.c, -dw / 2, -dh / 2, dw, dh);
@@ -186,13 +220,15 @@ function renderSigTab(cur) {
   op.value = look.opacity;
   $('#sigOpacityOut').textContent = `${look.opacity}%`;
   setRangeFill(op);
-  document.querySelectorAll('#sigSwatches .sw').forEach(b => { b.disabled = !st || state.busy; });
+  const colorOk = !!st && !(st.sig.kind === 'img' && st.sig.mono === false);   // 保留原本顏色的照片簽名不能換顏色
+  $('#sigSwatches').classList.toggle('off', !!st && !colorOk);
+  document.querySelectorAll('#sigSwatches .sw').forEach(b => { b.disabled = !colorOk || state.busy; });
   document.querySelectorAll('#sigSwatches .sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === look.color));
   const custom = $('#sigSwatches .sw.custom'), isCustom = !COLORS.includes(look.color);
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? look.color : '';
   custom.style.color = isCustom ? (luminance(look.color) > 0.5 ? '#010102' : '#fff') : '';
-  custom.querySelector('input').disabled = !st || state.busy;
+  custom.querySelector('input').disabled = !colorOk || state.busy;
 }
 function setSigLook(patch) {
   const st = targetSig();
@@ -210,6 +246,7 @@ function showPage(page) {
   $('#sigs').hidden = page !== 'sigs';
   $('#draw').hidden = page !== 'draw';
   $('#collage').hidden = page !== 'collage';
+  $('#cut').hidden = page !== 'cut';
   render();
   if (page === 'main' && state.pendingReload && !state.items.length) location.reload();
 }
@@ -235,11 +272,13 @@ function renderSigs() {
     const pc = sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK);
     pc.style.opacity = String((s.opacity || 100) / 100);
     pv.appendChild(pc);
-    pv.addEventListener('click', () => openDraw('home', s));
+    const isImg = s.kind === 'img';
+    pv.addEventListener('click', () => { if (isImg) toast('照片匯入的簽名不能用畫筆修改'); else openDraw('home', s); });
     card.appendChild(pv);
     const acts = document.createElement('div');
     acts.className = 'sigacts';
     const ed = document.createElement('button'); ed.textContent = '編輯';
+    ed.disabled = isImg;   // 照片匯入的：沒有筆畫可以改
     ed.addEventListener('click', () => openDraw('home', s));
     const ex = document.createElement('button'); ex.textContent = '匯出';
     ex.addEventListener('click', () => exportSigs([s]));
@@ -311,7 +350,9 @@ async function makeSigFile(s) {
   const c = sigFit(s, SIG_EXPORT_W, Math.max(1, Math.round(SIG_EXPORT_W * (s.h / s.w))), SIG_EXPORT_INK, 0);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   if (!blob) throw new Error('png');
-  const data = { v: 1, id: s.id, created: s.created, u: s.u, opacity: s.opacity, w: s.w, h: s.h, strokes: s.strokes };
+  const data = s.kind === 'img'
+    ? { v: 1, id: s.id, created: s.created, kind: 'img', mono: s.mono, opacity: s.opacity, w: s.w, h: s.h, img: s.img }
+    : { v: 1, id: s.id, created: s.created, u: s.u, opacity: s.opacity, w: s.w, h: s.h, strokes: s.strokes };
   const u8 = pngAddText(new Uint8Array(await blob.arrayBuffer()), SIG_CHUNK, JSON.stringify(data));
   return new File([u8], sigFileName(s, 0), { type: 'image/png', lastModified: s.created || Date.now() });
 }
@@ -341,18 +382,29 @@ async function exportSigs(list) {
   toastDone(`已下載 ${files.length} 個檔案`);
 }
 
+// 「匯入」：這個 App 匯出的備份檔 → 直接還原；一般照片（拍的、相簿裡的、別的 App 畫的）→ 進去背頁（cutout.js）
 async function importSigFiles(fileList) {
   let added = 0, bad = 0, dup = 0;
+  const photos = [];
   for (const f of Array.from(fileList || [])) {
     try {
-      const text = pngReadText(new Uint8Array(await f.arrayBuffer()), SIG_CHUNK);
-      const o = text && JSON.parse(text);
+      const text = /png$/i.test(f.type) || /\.png$/i.test(f.name) ? pngReadText(new Uint8Array(await f.arrayBuffer()), SIG_CHUNK) : null;
+      if (!text) { if (isImage(f)) photos.push(f); else bad++; continue; }
+      const o = JSON.parse(text);
       if (!validSig(o)) { bad++; continue; }
       if (sig.list.some(x => x.id === o.id)) { dup++; continue; }
       if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名`); break; }
-      sig.list.unshift({ id: o.id, created: o.created || Date.now(), u: o.u ? 1 : undefined, opacity: o.opacity > 0 ? clamp(Math.round(o.opacity), 10, 100) : undefined, w: o.w, h: o.h, strokes: o.strokes });
+      const op = o.opacity > 0 ? clamp(Math.round(o.opacity), 10, 100) : undefined;
+      sig.list.unshift(o.kind === 'img'
+        ? { id: o.id, created: o.created || Date.now(), kind: 'img', mono: o.mono !== false, opacity: op, w: o.w, h: o.h, img: o.img }
+        : { id: o.id, created: o.created || Date.now(), u: o.u ? 1 : undefined, opacity: op, w: o.w, h: o.h, strokes: o.strokes });
       added++;
     } catch (e) { bad++; }
+  }
+  if (photos.length && !added && !dup && !bad) {   // 只有一般照片：去背
+    if (photos.length > 1) toast('一次去背一張，先處理第一張', 3000);
+    openCut(photos[0]);
+    return;
   }
   if (added && !saveSigs()) { sig.list = loadSigs(); renderSigs(); return; }
   if (added) requestPersist();
@@ -539,7 +591,10 @@ async function saveDrawing() {
   else openSigs();
   toastDone(old ? '修改好了' : '簽名存好了');
   if (old) return;
-  // 第一次存：問要不要匯出備份（App 被刪掉或換手機時可以用「匯入」拿回來）
+  await askBackupOnce(s, fileReady);
+}
+// 第一次存：問要不要匯出備份（App 被刪掉或換手機時可以用「匯入」拿回來）
+async function askBackupOnce(s, fileReady) {
   let asked = false;
   try { asked = !!localStorage.getItem(SIG_ASKED_KEY); localStorage.setItem(SIG_ASKED_KEY, '1'); } catch (e) {}
   if (asked) return;

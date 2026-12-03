@@ -191,6 +191,27 @@
   <div class="pagefoot"><button class="primary" id="drawSave" disabled>儲存</button></div>
 </section>
 
+<!-- 照片去背（「我的簽名」的匯入選了一般照片時） -->
+<section id="cut" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill icon" id="cutBack" aria-label="返回"></button>
+    <span class="title">照片去背</span>
+    <span class="pbsp" aria-hidden="true"></span>
+  </div>
+  <!-- 灰白格子底：看得到哪裡已經變透明 -->
+  <div class="cutwrap" id="cutWrap">
+    <canvas id="cutCanvas" aria-label="去背後的簽名"></canvas>
+    <p class="cutempty" id="cutEmpty" hidden>沒有找到筆跡<br>試試把去背強度調弱</p>
+  </div>
+  <div class="coltools">
+    <span class="lbl" id="cutStrengthRow">Strength</span>
+    <div class="num"><input id="cutStrength" type="range" min="0" max="100" step="5" aria-label="去背強度"><output id="cutStrengthOut" class="mono"></output></div>
+    <span class="lbl">Color</span>
+    <div class="opts" id="cutColor"><button class="chip" data-m="mono">單色（可換顏色）</button><button class="chip" data-m="orig">原本的顏色</button></div>
+  </div>
+  <div class="pagefoot"><button class="primary" id="cutSave">儲存</button></div>
+</section>
+
 <!-- 照片拼貼 -->
 <section id="collage" class="page" hidden>
   <div class="pagebar">
@@ -231,7 +252,7 @@
 
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
-<input type="file" id="sigFile" class="vh" accept="image/png,.png" multiple>
+<input type="file" id="sigFile" class="vh" accept="image/*" multiple>
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
@@ -266,5 +287,6 @@
 <script src="video.js"></script>
 <script src="sign.js"></script>
 <script src="collage.js"></script>
+<script src="cutout.js"></script>
 </body>
 </html>
