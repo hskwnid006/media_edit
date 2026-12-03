@@ -88,7 +88,9 @@ async function reportVideoImportTime(files, totalMs) {
   for (const f of vids) { try { oldCore += await oldVideoImportMs(f); } catch (e) { return; } }
   // 舊做法：沒有在選單開著時先載入讀影片的程式，第一次匯入要多等它載入
   const oldTotal = totalMs - newCore + oldCore + (first ? MB_LOAD_MS : 0);
-  toast(`影片讀取 ${sec(totalMs)} 秒（舊做法約 ${sec(oldTotal)} 秒）`, 9000);
+  // 收到的檔案：名稱、格式、大小（跟「照片」App 裡的資訊比，看 iPhone 有沒有先轉檔）
+  const info = vids.map(f => { const it = state.items.find(x => x.file === f); const c = it && it.v && it.v.vt ? String(it.v.vt.codec || '').toUpperCase().replace('AVC', 'H.264') : '?'; const res = it && it.v ? `${Math.max(it.v.w, it.v.h) >= 3800 ? '4K' : Math.min(it.v.w, it.v.h) + 'p'}` : ''; return `${f.name}\n${c}｜${res}｜${(f.size / 1048576).toFixed(0)} MB`; }).join('\n');
+  toast(`${info}\n讀取 ${sec(totalMs)} 秒（舊 ${sec(oldTotal)}）`, 15000);
 }
 
 function freeVideo(it) {

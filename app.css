@@ -358,3 +358,5 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 /* 簽名去背、照片拼貼：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
 #cut .pagebar .title,#collage .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
 #cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child{margin-left:auto}
+/* 多行提示（暫時的影片計時用）：照換行顯示 */
+#toastText{white-space:pre-line;text-align:center}
