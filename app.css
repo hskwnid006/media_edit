@@ -52,6 +52,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .pill{pointer-events:auto;height:34px;border:0;border-radius:17px;background:rgba(255,255,255,.88);color:var(--s50);display:inline-flex;align-items:center;padding:0 14px;font-size:13px}
 .pill.mono{font-size:12.5px}
 .topbar .tl{display:flex;gap:8px}
+.topbar .pill{background:var(--s900);color:var(--s50)}
+.topbar .pill:disabled{background:var(--s900);color:var(--s700);font-weight:400}
 .pill:disabled{opacity:.4}
 /* 只有圖示的圓按鈕（首頁＝房子） */
 .pill.icon{width:34px;padding:0;justify-content:center}
