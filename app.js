@@ -1268,7 +1268,12 @@ function buildControls() {
   loadControls();
 }
 
-function pick() { if (!state.busy) $('#file').click(); }
+function pick() {
+  if (state.busy) return;
+  $('#file').click();
+  // 選照片選單開著的時候，先在背景把讀影片的程式載好（選了影片就不用再等它載入）
+  setTimeout(() => { loadMB().catch(() => {}); }, 300);
+}
 
 // 首頁「編輯照片或影片」：直接進編輯頁（一開始是空的），在裡面再加照片或影片
 function enterEditor() {
@@ -1304,8 +1309,12 @@ function renderStageTiles() {
   if (r.width > 10) fillTiles($('#stageTiles'), r.width, r.height, '加入照片或影片', pick);
 }
 $('#file').addEventListener('change', async e => {
-  await addFiles(e.target.files);
+  const files = Array.from(e.target.files || []), t0 = performance.now();
+  await addFiles(files);
   e.target.value = '';   // 同一張照片可以再選一次
+  // 暫時：量匯入影片花多久（等畫面真的畫出來），量完會拿掉
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  reportVideoImportTime(files, performance.now() - t0);
 });
 $('#addText').addEventListener('click', addText);
 $('#addSticker').addEventListener('click', () => { if (!state.busy) $('#stickerFile').click(); });
