@@ -648,7 +648,16 @@ function renderInner() {
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
   $('#counter').textContent = blank ? '0 / 0' : `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
-  if (!state.items.length) { renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null); if (blank) renderStageTiles(); return; }   // 編輯頁是空的，或第一張還在讀
+  if (!state.items.length) {
+    if (controlsFor !== null) { controlsFor = null; loadControls(); }
+    $('#text').value = '';
+    renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null);
+    $('#delSticker').hidden = true; $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null);
+    if (typeof renderSigTab === 'function') renderSigTab(null);
+    renderPull(null, 0);
+    if (blank) renderStageTiles();
+    return;
+  }   // 編輯頁是空的，或第一張還在讀
   $('#bar').hidden = false;
   const cur = state.items[state.cur];
   $('#clear').disabled = !(cur && !cur.error && hasContent(cur));   // 這張沒有編輯就不能清除
