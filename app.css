@@ -5,22 +5,19 @@
    （變數名稱 s950～s50 沿用原本「由底到字」的順序：s950＝面板、s50＝字）
    2. 小標籤用等寬英文大寫（STYLE、SIZE…），數字也用等寬字，像雜誌排版
    3. 字型用系統字（iPhone 是蘋方＋SF） */
-:root{--bg:#F5F5F7;--s950:#FFFFFF;--s900:#E8E8ED;--s800:#D2D2D7;--s700:#AEAEB2;--s600:#86868B;--s400:#6E6E73;--s300:#424245;--s50:#1D1D1F;--deep:#F5F5F7;--danger:#E30000;--accent:#0066CC;--accent-press:#0055AA;--primary:#0066CC;--primary-press:#0055AA;--on-primary:#FFFFFF;
+:root{--bg:#F5F5F7;--s950:#FFFFFF;--s900:#E8E8ED;--s800:#D2D2D7;--s700:#AEAEB2;--s600:#86868B;--s400:#6E6E73;--s300:#424245;--s50:#1D1D1F;--deep:#F5F5F7;--danger:#E30000;--accent:#0066CC;--primary:#0066CC;--primary-press:#0055AA;--on-primary:#FFFFFF;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,"Roboto Mono",monospace;
-  --sheetH:0px;--kb:0px;--botgap:0px;--homeb:0px;--sheetB:0px;color-scheme:light;
+  --sheetH:0px;--kb:0px;color-scheme:light;
   --topgap:32px}   /* 上方按鈕離狀態列多遠：iPhone（iOS 26）會在狀態列下面加一段模糊，按鈕要放在模糊範圍外 */
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
 /* 狀態列那一條固定塗上底色：iPhone（iOS 26）會取最上面固定元素的顏色來畫狀態列區域，首頁沒有東西時會變成灰色一條 */
 body::before{content:"";position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6;pointer-events:none}
-html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 /* 整個 App 不捲動，所有大區塊都用 position:absolute 排在 body 裡（不用 fixed）。
    原因：iPhone 主畫面 App 會把網頁高度算短一截（少一個狀態列的高度），fixed 的東西只能排在那個比較短的範圍裡、下面空一條；
    所以 boot.js 直接把 html 的高度定成螢幕高度（--fullh），absolute 的東西就能排到螢幕最底下。 */
-html{margin:0;height:var(--fullh,100%);background:var(--bg);overflow:hidden}
-body{margin:0;height:100%;background:var(--bg);overflow:hidden;position:relative}
-body{color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation;margin:0;height:var(--fullh,100%);background:var(--bg);overflow:hidden}
+body{margin:0;height:100%;background:var(--bg);overflow:hidden;position:relative;color:var(--s50);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
 *::-webkit-scrollbar{display:none;width:0;height:0}
-*{scrollbar-width:none}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-appearance:none;appearance:none}
 [hidden]{display:none!important}
 .vh{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0}
@@ -31,21 +28,21 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 /* 按鈕 */
 .primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:25px;background:var(--primary);color:var(--on-primary);font-size:16px;font-weight:600;padding:0 18px}
 .primary:active{background:var(--primary-press)}
-.primary:disabled{background:var(--s900);color:var(--s600)}
+.primary:disabled{background:var(--s900);color:var(--s700)}
 .primary.danger{background:var(--danger);color:#fff}
-.outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:50px;border:0;border-radius:25px;background:transparent;color:var(--s50);box-shadow:inset 0 0 0 1px var(--accent);font-size:16px;font-weight:600;padding:0 18px}
-.outline:active{background:var(--s900)}
-.outline:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s900)}
+.outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:50px;border:0;border-radius:25px;background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-size:16px;font-weight:600;padding:0 18px}
+.outline:active{background:#E8F0FA}
+.outline:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
 .outline.danger{color:var(--danger);box-shadow:inset 0 0 0 1px #F2B8B8}
 .outline .ic{width:18px;height:18px}
 
 /* ---------- 還沒選照片 ---------- */
-.empty{position:absolute;inset:0 0 calc(-1 * var(--botgap));background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
-.empty h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.empty{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 28px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
+.empty h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .empty .lead{margin:0 0 30px;color:var(--s400);font-size:16px;line-height:1.6}
 .empty .primary{width:100%}
 .empty .outline{width:100%;margin-top:12px}
-.empty .foot{position:absolute;left:28px;right:28px;bottom:max(calc(env(safe-area-inset-bottom) + 22px), calc(var(--homeb) + 16px));text-align:center}
+.empty .foot{position:absolute;left:28px;right:28px;bottom:calc(env(safe-area-inset-bottom) + 22px);text-align:center}
 
 /* ---------- 照片（滿版，在面板上面） ---------- */
 /* 照片不要從最頂端開始：iPhone（iOS 26）在狀態列下面有一段系統模糊，淺色主題時會把照片上緣蓋成霧白，所以照片從模糊下面開始 */
@@ -72,7 +69,7 @@ body.sheet-drag .vbar{transition:none}
 .th .vdur{position:absolute;left:3px;top:3px;z-index:1;font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.88);color:var(--s50)}
 
 /* ---------- 面板 ---------- */
-.sheet{position:absolute;left:0;right:0;bottom:var(--sheetB);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:calc(var(--fullh,100dvh) - var(--kb) - env(safe-area-inset-top))}
+.sheet{position:absolute;left:0;right:0;bottom:var(--kb);z-index:4;max-width:600px;margin:0 auto;background:var(--s950);border-radius:24px 24px 0 0;box-shadow:inset 0 1px 0 var(--s900);display:flex;flex-direction:column;max-height:calc(var(--fullh,100dvh) - var(--kb) - env(safe-area-inset-top))}
 .sheet-hd{flex-shrink:0;touch-action:pan-x;cursor:grab}
 .grab{display:block;width:100%;height:24px;border:0;background:none;padding:9px 0 0;touch-action:none}
 .grab i{display:block;width:36px;height:5px;border-radius:3px;background:var(--s800);margin:0 auto}
@@ -120,11 +117,11 @@ body.sheet-drag .sheet-body,body.sheet-drag .stage,body.sheet-drag #toast{transi
 .num{display:flex;align-items:center;gap:12px}
 .num output{flex:0 0 38px;text-align:right;font-size:13px;color:var(--s50)}
 input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:28px;margin:0;background:transparent;--p:50%}
-input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:1px;background:linear-gradient(var(--s50),var(--s50)) 0/var(--p) 100% no-repeat,var(--s800)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:9px;background:var(--s50);margin-top:-8px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:1px;background:linear-gradient(var(--accent),var(--accent)) 0/var(--p) 100% no-repeat,var(--s800)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:9px;background:#fff;margin-top:-8px;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 2px 5px rgba(0,0,0,.18)}
 input[type=range]::-moz-range-track{height:2px;background:var(--s800)}
-input[type=range]::-moz-range-progress{height:2px;background:var(--s50)}
-input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:9px;background:var(--s50)}
+input[type=range]::-moz-range-progress{height:2px;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:9px;background:#fff}
 .swatches{display:flex;flex-wrap:wrap;gap:10px}
 .sw{position:relative;width:26px;height:26px;border-radius:13px;border:1px solid rgba(0,0,0,.12);padding:0;overflow:hidden}
 .sw.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50);overflow:visible}
@@ -135,9 +132,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 
 /* iOS 樣式的開關（按住時圓鈕拉長） */
 .switch{-webkit-appearance:none;appearance:none;position:relative;flex:0 0 51px;width:51px;height:31px;border-radius:16px;background:var(--s900);margin:0;transition:background .2s;cursor:pointer}
-.switch::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:var(--s50);box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s,width .15s}
-.switch:checked{background:var(--s50)}
-.switch:checked::before{transform:translateX(20px);background:var(--bg)}
+.switch::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .2s,width .15s}
+.switch:checked{background:var(--accent)}
+.switch:checked::before{transform:translateX(20px)}
 .switch:active::before{width:33px}
 .switch:checked:active::before{transform:translateX(14px)}
 
@@ -168,14 +165,13 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .pullthumbs{display:flex;gap:10px;flex-wrap:wrap;padding:0 0 14px}
 .pth{position:relative;width:52px;height:52px;border:0;border-radius:10px;padding:0;background:var(--s900);overflow:visible}
 .pth canvas{display:block;width:52px;height:52px;border-radius:10px}
-.pth .n{position:absolute;left:4px;bottom:3px;font-size:10px;color:var(--s50);text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.pth .n{position:absolute;left:4px;bottom:3px;font-size:10px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8)}
 .pth.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
 .pth:disabled canvas{opacity:.3}
 
 /* 儲存列（面板最下面） */
-/* 儲存列：只有兩顆按鈕，壓扁一點把空間讓給上面的編輯區；底部只讓出 iPhone 橫條需要的距離 */
 /* 完成編輯／存到相簿：在內容區最後面，跟著內容一起捲（不是獨立一區、沒有分隔線）；底部留出 iPhone 橫條的距離 */
-.savebar{padding:6px 0 max(14px, env(safe-area-inset-bottom), var(--homeb))}
+.savebar{padding:6px 0 max(14px, env(safe-area-inset-bottom))}
 /* 面板收起來時只剩縮圖：底部留出 iPhone 橫條的距離 */
 .sheet.collapsed{padding-bottom:max(6px, calc(env(safe-area-inset-bottom) - 10px))}
 .savebar .primary,.savebar .outline{min-height:44px;border-radius:22px;font-size:15.5px}
@@ -190,8 +186,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 body.busy .sheet-body > .tabs,body.busy .sheet-body > .panel,body.busy .thumbs{pointer-events:none;opacity:.45}
 
 /* 清除前確認（背景暗色一次出現，不做淡入：iPhone 狀態列才不會變色） */
-.dlg-bg{position:absolute;inset:0 0 calc(-1 * var(--botgap));z-index:20;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center}
-.dlg{width:100%;max-width:600px;background:var(--s950);border-radius:24px 24px 0 0;padding:22px 22px max(calc(16px + env(safe-area-inset-bottom)), calc(var(--homeb) + 10px));animation:up .22s ease-out}
+.dlg-bg{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center}
+.dlg{width:100%;max-width:600px;background:var(--s950);border-radius:24px 24px 0 0;padding:22px 22px calc(16px + env(safe-area-inset-bottom));animation:up .22s ease-out}
 .dlg .primary,.dlg .outline{width:100%;margin-top:10px}
 .dlg-t{margin:0 0 4px;font-size:18px;font-weight:700}
 .dlg-d{margin:0 0 10px;color:var(--s400);font-size:14px}
@@ -221,21 +217,20 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 @media (hover:hover){.primary:hover:not(:disabled){background:var(--primary-press)}.outline:hover:not(:disabled){background:var(--s900)}}
 
 /* ---------- 我的簽名、畫簽名（整頁） ---------- */
-.page{position:absolute;inset:0 0 calc(-1 * var(--botgap));z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
-.pagebar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:var(--topgap) 14px 0;min-height:42px}
+.page{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
+.pagebar{position:relative;z-index:1;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:var(--topgap) 14px 0;min-height:42px}
 .pagebar .sp{flex:1}
-.pagebar{position:relative;z-index:1}
-.pagebar .pill{background:var(--s900);gap:4px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-/* 我的簽名右上角：匯入一直是米白（可以按）；匯出有簽名才變米白，沒有簽名時是灰的、不能按 */
-.pagebar .pill.solid{background:var(--s50);color:var(--bg);font-weight:600}
-.pagebar .pill.solid:active{background:var(--s300)}
-.pagebar .pill:disabled{background:var(--s900);color:var(--s600);font-weight:400}
+.pagebar .pill{background:var(--s900);color:var(--s50);gap:4px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 我的簽名右上角：匯入一直是藍色（可以按）；匯出有簽名才變藍色，沒有簽名時是灰的、不能按 */
+.pagebar .pill.solid{background:var(--primary);color:var(--on-primary);font-weight:600}
+.pagebar .pill.solid:active{background:var(--primary-press)}
+.pagebar .pill:disabled{background:var(--s900);color:var(--s700);font-weight:400}
 .pagebar .pill .ic{width:16px;height:16px;margin-left:-4px}
 .pagebar .title{flex:1;text-align:center;font-size:16px;font-weight:600}
 .pagebody{flex:1;overflow-y:auto;padding:22px 28px 20px}
-.pagebody h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.pagebody h1{margin:10px 0 12px;font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .pagebody .lead{margin:0 0 20px;color:var(--s400);font-size:16px;line-height:1.6}
-.pagefoot{flex-shrink:0;padding:12px 28px max(calc(env(safe-area-inset-bottom) + 14px), calc(var(--homeb) + 8px))}
+.pagefoot{flex-shrink:0;padding:12px 28px calc(env(safe-area-inset-bottom) + 14px)}
 .pagefoot .primary{width:100%}
 .siggrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:12px}
 .sigcard{background:var(--s950);border-radius:16px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--s900)}
@@ -249,13 +244,13 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .sigacts .del{color:var(--danger)}
 /* 畫紙：填滿可以畫的區域（大小由 sign.js 設定） */
 .padwrap{position:relative;flex:1;min-height:160px;margin:14px 16px 0}
-.paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:20px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s900);overflow:hidden}
+.paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:20px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800);overflow:hidden}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
 .padtools{flex-shrink:0;display:grid;grid-template-columns:76px 1fr;gap:6px 12px;align-items:center;padding:12px 28px 2px}
 /* 復原、重做、全部擦掉：跟「畫簽名」同一排，靠右 */
 .padbtns{display:flex;gap:6px}
 #draw .pagebar .title{white-space:nowrap}
-.iconbtn{width:36px;height:36px;border:0;border-radius:18px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s700);color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
+.iconbtn{width:36px;height:36px;border:0;border-radius:18px;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800);color:var(--s50);display:flex;align-items:center;justify-content:center;padding:0}
 .iconbtn:active{background:var(--s900)}
 .iconbtn:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s900)}
 .iconbtn .ic{width:19px;height:19px}
@@ -271,29 +266,6 @@ body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 .rotate-t{margin:0;font-size:20px;font-weight:700}
 .rotate-d{margin:0;color:var(--s400);font-size:14px}
 
-/* ---------- Apple 配色的細節（2026/12/02）：一個互動藍、零陰影、白卡片 ---------- */
-.outline{color:var(--accent)}
-.outline:active{background:#E8F0FA}
-.outline:disabled{color:var(--s700);box-shadow:inset 0 0 0 1px var(--s800)}
-.outline.danger{color:var(--danger)}
-.primary:disabled{background:var(--s900);color:var(--s700)}
-input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(var(--accent),var(--accent)) 0/var(--p) 100% no-repeat,var(--s800)}
-input[type=range]::-webkit-slider-thumb{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 2px 5px rgba(0,0,0,.18)}
-input[type=range]::-moz-range-progress{background:var(--accent)}
-input[type=range]::-moz-range-thumb{background:#fff}
-.switch:checked{background:var(--accent)}
-.switch::before,.switch:checked::before{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}
-.sheet{box-shadow:inset 0 1px 0 var(--s900)}
-.pagebar .pill{background:var(--s900);color:var(--s50);box-shadow:none}
-.pagebar .pill.solid{background:var(--primary);color:var(--on-primary)}
-.pagebar .pill.solid:active{background:var(--primary-press)}
-.pagebar .pill:disabled{background:var(--s900);color:var(--s700)}
-.sigcard{box-shadow:inset 0 0 0 1px var(--s900)}
-.paper{box-shadow:inset 0 0 0 1px var(--s800)}
-.iconbtn{box-shadow:inset 0 0 0 1px var(--s800)}
-.iconbtn:disabled{color:var(--s700)}
-.pth .n{color:#fff}
-.empty h1,.pagebody h1{letter-spacing:-.03em}
 /* 只有圖示的按鈕：圖示一定置中（蓋掉 .pagebar .pill .ic 的左邊距） */
 .topbar .pill.icon .ic,.pagebar .pill.icon .ic{margin:0}
 /* 第幾張（1 / 3）：放在分頁列右邊的小膠囊，不擋照片 */
@@ -342,7 +314,6 @@ body.no-items .sheet-body{pointer-events:none;opacity:.4}
 .tile:active{background:rgba(0,102,204,.10)}
 
 /* ---------- 照片去背 ---------- */
-.pbsp{flex:0 0 34px}
 .cutwrap{position:relative;flex:1;min-height:160px;margin:12px 16px 0;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;
   background-color:#fff;background-image:linear-gradient(45deg,#E8E8ED 25%,transparent 25%,transparent 75%,#E8E8ED 75%),linear-gradient(45deg,#E8E8ED 25%,transparent 25%,transparent 75%,#E8E8ED 75%);background-size:20px 20px;background-position:0 0,10px 10px;box-shadow:inset 0 0 0 1px var(--s800)}
 #cutCanvas{display:block}

@@ -247,7 +247,6 @@ function drawWatermark(ctx, W, H, s) {
    形狀（跟 IG 一樣，點一下選中的梗圖就換下一個）：原本 → 圓形 → 愛心 → 星形。
    圓形／愛心／星形是把圖片中間裁成正方形，再剪成那個形狀。 */
 const SHAPES = ['rect', 'circle', 'heart', 'star'];
-const SHAPE_NAMES = { rect: '原本', circle: '圓形', heart: '愛心', star: '星形' };
 
 // 愛心和星形的外框：先算好一圈點，縮放到剛好塞進 1×1 的正方形（中心在 0,0）
 function normalizeShape(pts) {
@@ -627,7 +626,6 @@ function render() { renderInner(); measureTextNatural(); updateSheetH(); }
 function updateSheetH() {
   let h = 0;
   if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + (parseFloat(getComputedStyle($('#sheet')).paddingBottom) || 0);   // 儲存按鈕在內容區裡面，不另外算
-  if (h && !kbNow) h -= botGap;   // 面板伸到網頁下面那一段不算（照片區只要讓出看得到的部分）
   document.documentElement.style.setProperty('--sheetH', `${Math.round(Math.max(0, h))}px`);
 }
 function renderInner() {
@@ -960,7 +958,7 @@ function measureTextNatural() {
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
-  return Math.round(fullH() + (kb ? 0 : botGap) - kb - top - $('#sheetHd').offsetHeight);
+  return Math.round(fullH() - kb - top - $('#sheetHd').offsetHeight);
 }
 function maxBodyH() {
   measureTextNatural();
@@ -1417,11 +1415,6 @@ const sheetRO = new ResizeObserver(() => { updateSheetH(); });
 sheetRO.observe($('#sheet'));
 // iPhone 鍵盤跳出來時，面板跟著往上移，不會被鍵盤蓋住
 let kbNow = 0;
-function setKbVars() {
-  const r = document.documentElement.style;
-  r.setProperty('--kb', `${Math.round(kbNow)}px`);
-  r.setProperty('--sheetB', `${kbNow > 0 ? Math.round(kbNow) : -botGap}px`);   // 面板底部：有鍵盤就貼著鍵盤，沒有就伸到螢幕最底下
-}
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
@@ -1430,7 +1423,7 @@ if (window.visualViewport) {
     const up = full - vv.height > 80;
     kbNow = up ? Math.max(0, full - vv.pageTop - vv.height) : 0;
     if (!up && (window.scrollY || vv.pageTop)) window.scrollTo(0, 0);   // 鍵盤收起來：頁面不該停在捲動過的位置
-    setKbVars();
+    document.documentElement.style.setProperty('--kb', `${Math.round(kbNow)}px`);
     updateSheetH();
   };
   vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
@@ -1440,14 +1433,8 @@ if (window.visualViewport) {
    iOS 把網頁高度算短了，position:fixed 的東西只能排在 812 裡面，下面空一條。要 iOS 重算（改 viewport、重排…）都沒用。
    做法：整頁高度直接定成螢幕的高度（boot.js 的 __fullHeight → CSS --fullh），所有區塊用 absolute 排在 body 裡，就能排到螢幕最底下。
    一打開就定好（boot.js 在 <head> 最先執行），不用等 iOS 變矮才補，所以不會慢、也不會跳。 */
-let botGap = 0;
 let fullPx = 0;                          // 定下來的整頁高度（0＝沒有特別定，照瀏覽器的）
 const H0 = window.innerHeight;          // 一打開時的網頁高度（找問題用）
-// 是不是從主畫面打開的 App（iOS 舊版用 navigator.standalone，新版也看 display-mode），而且是觸控手機
-function isHomeScreenApp() {
-  const sa = navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
-  return !!sa && window.matchMedia && matchMedia('(pointer: coarse)').matches;
-}
 // 整個版面的高度（body；iPhone 主畫面 App 就是整個螢幕）。版面計算一律用這個，不要用 window.innerHeight
 function fullH() { return document.body.clientHeight || window.innerHeight; }
 function checkViewport() {
@@ -1471,15 +1458,6 @@ for (const id of ['#file', '#stickerFile']) { $(id).addEventListener('change', r
 window.addEventListener('orientationchange', () => setTimeout(recheckViewport, 300));
 checkViewport();
 
-// （只給電腦測試）模擬「往下伸」的版面
-function measureBottomGap(force) {
-  botGap = force > 0 && force < 140 ? force : 0;
-  const r = document.documentElement.style;
-  r.setProperty('--botgap', `${botGap}px`);
-  r.setProperty('--homeb', botGap ? '26px' : '0px');
-  setKbVars();
-  updateSheetH();
-}
 // （找問題用）連點「1 / 3」五下：顯示畫面高度的數字
 (() => {
   let n = 0, t0 = 0;
@@ -1504,7 +1482,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, enterEditor, measureBottomGap, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, enterEditor, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
 };
 
 /* ---------- 離線與自動更新 ---------- */
