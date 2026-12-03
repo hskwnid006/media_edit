@@ -403,7 +403,7 @@ async function importSigFiles(fileList) {
   }
   if (photos.length && !added && !dup && !bad) {   // 只有一般照片：去背
     if (photos.length > 1) toast('一次去背一張，先處理第一張', 3000);
-    openCut(photos[0]);
+    openCut(photos[0], 'sigs');
     return;
   }
   if (added && !saveSigs()) { sig.list = loadSigs(); renderSigs(); return; }

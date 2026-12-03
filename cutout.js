@@ -12,12 +12,24 @@ const CUT_MAX = 1600;     // 計算用的最長邊
 const CUT_SAVE_MAX = 1200; // 存起來的最長邊（存在手機的 App 資料裡，太大會塞不下）
 const CUT_INK = [26, 25, 23];   // 單色時的筆跡顏色（之後放到照片上可以換任何顏色）
 
-const cut = { W: 0, H: 0, rgba: null, v: null, bg: null, hasAlpha: false, dark: false, strength: 40, mono: true, out: null, timer: 0 };
+const cut = { W: 0, H: 0, rgba: null, v: null, bg: null, hasAlpha: false, dark: false, strength: 40, mono: true, out: null, timer: 0,
+  from: 'sigs',   // 從哪裡來的：'home'（首頁的「圖片去背」）或 'sigs'（我的簽名的匯入）；按返回回到那裡
+  file: null,     // 先做好的「存到相簿」PNG（iPhone 規定要在按下按鈕的當下叫出分享選單，來不及現做）
+  fileTimer: 0 };
 const cutCv = $('#cutCanvas');
 
+// 首頁「圖片去背」：先進去背頁（還沒有照片），在裡面選照片
+function openCutPage() {
+  if (state.busy) return;
+  cutClose();
+  cut.from = 'home';
+  showPage('cut');
+  renderCut();
+  drawCut();
+}
 // 讀照片、先算好每個點的亮度和背景
-async function openCut(file) {
-  if (sig.list.length >= SIG_MAX) { toast(`最多存 ${SIG_MAX} 個簽名，先刪掉幾個`); return; }
+async function openCut(file, from) {
+  if (from) cut.from = from;
   let d;
   try { d = await decodeImage(file); } catch (e) { toast('這張照片打不開'); return; }
   try {
@@ -125,14 +137,36 @@ function cutRun() {
   if (cut.out) freeCanvas(cut.out);
   cut.out = cutCompute();
   drawCut();
+  cutPrepareFile();
+}
+// 「存到相簿」用的透明背景 PNG：結果一變就重新準備
+function cutPrepareFile() {
+  cut.file = null;
+  clearTimeout(cut.fileTimer);
+  const o = cut.out;
+  if (!o) return;
+  cut.fileTimer = setTimeout(() => o.toBlob(b => {
+    if (!b || o !== cut.out) return;
+    const t = new Date(), p = n => String(n).padStart(2, '0');
+    cut.file = new File([b], `cutout_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}.png`, { type: 'image/png', lastModified: Date.now() });
+  }, 'image/png'), 250);
+}
+function cutAlbum() {
+  if (!cut.out) return;
+  if (!cut.file) { toast('還在準備，請再按一次'); return; }
+  shareFiles([cut.file]);
 }
 function cutSchedule() { clearTimeout(cut.timer); cut.timer = setTimeout(cutRun, 30); }
 
 function drawCut() {
-  const wrap = $('#cutWrap').getBoundingClientRect(), empty = !cut.out;
-  $('#cutEmpty').hidden = !empty;
+  const wrap = $('#cutWrap').getBoundingClientRect(), none = !cut.rgba, empty = !cut.out;
+  $('#cutAdd').hidden = !none;                  // 還沒選照片
+  $('#cutEmpty').hidden = none || !empty;       // 選了但找不到筆跡
+  $('#cutPick').hidden = none;
   cutCv.hidden = empty;
-  $('#cutSave').disabled = empty;
+  $('#cutSave').disabled = $('#cutAlbum').disabled = empty;
+  document.body.classList.toggle('cut-none', none);
+  if (none) { const r = $('#cutAdd').getBoundingClientRect(); if (r.width > 10) fillTiles($('#cutTiles'), r.width, r.height, '選一張照片', () => $('#cutFile').click()); }
   if (empty || wrap.width < 10) return;
   const o = cut.out, dpr = Math.min(3, window.devicePixelRatio || 1);
   const k = Math.min(1, (wrap.width - 16) / o.width, (wrap.height - 16) / o.height) || 1;
@@ -171,12 +205,19 @@ async function cutSave() {
 }
 function cutClose() {
   if (cut.out) freeCanvas(cut.out);
-  Object.assign(cut, { rgba: null, v: null, bg: null, out: null });
+  clearTimeout(cut.fileTimer);
+  Object.assign(cut, { rgba: null, v: null, bg: null, out: null, file: null });
 }
+function cutLeave() { const from = cut.from; cutClose(); if (from === 'home') showPage('main'); else openSigs(); }
 
 (function initCut() {
   $('#cutBack').innerHTML = IC_SIG.back;
-  $('#cutBack').addEventListener('click', () => { cutClose(); openSigs(); });
+  $('#cutBack').addEventListener('click', cutLeave);
+  $('#cutBtn').addEventListener('click', openCutPage);
+  $('#cutPick').addEventListener('click', () => $('#cutFile').click());
+  $('#cutFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCut(f); });
+  $('#cutAlbum').addEventListener('click', cutAlbum);
+  $('#cutAlbum').innerHTML = `${IC.save}<span>存到相簿</span>`;
   $('#cutStrength').addEventListener('input', e => { cut.strength = +e.target.value; renderCut(); cutSchedule(); });
   document.querySelectorAll('#cutColor .chip').forEach(b => b.addEventListener('click', () => { cut.mono = b.dataset.m === 'mono'; renderCut(); cutRun(); }));
   $('#cutSave').addEventListener('click', cutSave);
@@ -184,4 +225,4 @@ function cutClose() {
 })();
 
 // 給自動測試用
-window.__cut = { cut, openCut, cutCompute, cutSave, cutRun };
+window.__cut = { cut, openCut, openCutPage, cutCompute, cutSave, cutRun, cutAlbum };

@@ -349,3 +349,9 @@ body.no-items .sheet-body{pointer-events:none;opacity:.4}
 .cutempty{margin:0;text-align:center;color:var(--s400);font-size:15px;line-height:1.6;background:rgba(255,255,255,.9);padding:12px 16px;border-radius:12px}
 #sigSwatches.off{opacity:.35}
 .sigacts button:disabled{color:var(--s700)}
+/* 去背頁還沒選照片：整塊可以點 */
+.cutadd{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:14px;background:rgba(255,255,255,.92);color:var(--accent);font-size:16px;font-weight:600}
+.cutadd .ic{width:30px;height:30px}
+.cutadd small{color:var(--s400);font-size:12.5px;font-weight:400}
+body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
+#cut .pagefoot .btns .outline{flex:0 0 42%}

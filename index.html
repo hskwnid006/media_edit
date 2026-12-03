@@ -30,6 +30,7 @@
   <button class="primary" id="pick">編輯照片或影片</button>
   <button class="outline" id="sigBtn">設計我的簽名</button>
   <button class="outline" id="colBtn">照片拼貼</button>
+  <button class="outline" id="cutBtn">圖片去背</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
@@ -191,17 +192,19 @@
   <div class="pagefoot"><button class="primary" id="drawSave" disabled>儲存</button></div>
 </section>
 
-<!-- 照片去背（「我的簽名」的匯入選了一般照片時） -->
+<!-- 圖片去背（首頁的「圖片去背」，或「我的簽名」的匯入選了一般照片時） -->
 <section id="cut" class="page" hidden>
   <div class="pagebar">
     <button class="pill icon" id="cutBack" aria-label="返回"></button>
-    <span class="title">照片去背</span>
-    <span class="pbsp" aria-hidden="true"></span>
+    <span class="title">圖片去背</span>
+    <button class="pill" id="cutPick">換照片</button>
   </div>
   <!-- 灰白格子底：看得到哪裡已經變透明 -->
   <div class="cutwrap" id="cutWrap">
     <canvas id="cutCanvas" aria-label="去背後的簽名"></canvas>
-    <p class="cutempty" id="cutEmpty" hidden>沒有找到筆跡<br>試試把去背強度調弱</p>
+    <p class="cutempty" id="cutEmpty" hidden>沒有找到筆跡或圖案<br>試試把去背強度調弱</p>
+    <!-- 還沒選照片：整塊都可以點（鋪滿小按鈕，iPhone 才不會出現大圓） -->
+    <div class="cutadd" id="cutAdd" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>選一張照片</span><small>淺色背景配深色字，或深色背景配淺色字</small><div class="tiles" id="cutTiles"></div></div>
   </div>
   <div class="coltools">
     <span class="lbl" id="cutStrengthRow">Strength</span>
@@ -209,7 +212,10 @@
     <span class="lbl">Color</span>
     <div class="opts" id="cutColor"><button class="chip" data-m="mono">單色（可換顏色）</button><button class="chip" data-m="orig">原本的顏色</button></div>
   </div>
-  <div class="pagefoot"><button class="primary" id="cutSave">儲存</button></div>
+  <div class="pagefoot"><div class="btns">
+    <button class="outline" id="cutAlbum">存到相簿</button>
+    <button class="primary" id="cutSave">存成我的簽名</button>
+  </div></div>
 </section>
 
 <!-- 照片拼貼 -->
@@ -254,6 +260,7 @@
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 <input type="file" id="sigFile" class="vh" accept="image/*" multiple>
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
+<input type="file" id="cutFile" class="vh" accept="image/*">
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
