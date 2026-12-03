@@ -1309,12 +1309,8 @@ function renderStageTiles() {
   if (r.width > 10) fillTiles($('#stageTiles'), r.width, r.height, '加入照片或影片', pick);
 }
 $('#file').addEventListener('change', async e => {
-  const files = Array.from(e.target.files || []), t0 = performance.now();
-  await addFiles(files);
+  await addFiles(e.target.files);
   e.target.value = '';   // 同一張照片可以再選一次
-  // 暫時：量匯入影片花多久（等畫面真的畫出來），量完會拿掉
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  reportVideoImportTime(files, performance.now() - t0);
 });
 $('#addText').addEventListener('click', addText);
 $('#addSticker').addEventListener('click', () => { if (!state.busy) $('#stickerFile').click(); });

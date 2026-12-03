@@ -2,15 +2,14 @@
 // 影片：讀取、預覽（時間軸）、加上文字和梗圖後存成新影片。全部在手機裡處理（WebCodecs＋Mediabunny），不上傳。
 // 跟 app.js 共用：state、drawStickers、watermarkLayer、compositeLayer、makeCanvas、ctx2d、freeCanvas、drawPreview、toast…
 
-let MB = null, MB_LOAD_MS = 0, MB_LOADING = null;
-// 第一次用到時才載入（約 760KB）。記下載入花了多久（暫時的匯入計時用）
-const loadMB = async () => MB || (MB_LOADING || (MB_LOADING = (async () => { const t = performance.now(); const m = await import('./vendor/mediabunny.min.mjs'); MB_LOAD_MS = performance.now() - t; MB = m; return m; })()));
+let MB = null, MB_LOADING = null;
+// 第一次用到時才載入（約 760KB）；同時被呼叫好幾次也只載一次
+const loadMB = async () => MB || (MB_LOADING || (MB_LOADING = import('./vendor/mediabunny.min.mjs').then(m => (MB = m))));
 const isVideoFile = f => /^video\//.test(f.type || '') || /\.(mov|mp4|m4v)$/i.test(f.name || '');
 const fmtTime = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, '0')}`; };
 
 /* ---------- 讀影片：資訊、第一個畫面 ---------- */
 async function addVideoItem(item) {
-  const t0 = performance.now();
   const mb = await loadMB();
   const input = new mb.Input({ source: new mb.BlobSource(item.file), formats: mb.ALL_FORMATS });
   const vt = await input.getPrimaryVideoTrack();
@@ -44,7 +43,6 @@ async function addVideoItem(item) {
   item.v = v;
   item.w = w; item.h = h;
   item.prev = prev;
-  item.importMs = performance.now() - t0;
 }
 
 // 幀率、位元率：存檔時才算一次（匯入時不用等）
@@ -55,42 +53,6 @@ async function videoStats(v) {
     v.bitrate = v.stats.averageBitrate || 0;
   }
   return v;
-}
-
-/* ---------- 暫時：在 iPhone 上量匯入影片花多久（新做法 vs 舊做法），量完會拿掉 ---------- */
-// 舊做法：依序讀聲音、算幀率位元率（讀前 150 個封包）、算長度，第一個畫面解到 0.1 秒
-async function oldVideoImportMs(file) {
-  const t = performance.now();
-  const mb = await loadMB();
-  const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
-  const vt = await input.getPrimaryVideoTrack();
-  await vt.canDecode();
-  await input.getPrimaryAudioTrack();
-  await vt.computePacketStats(150);
-  const duration = await input.computeDuration();
-  const k = Math.min(1, PREVIEW_MAX / Math.max(vt.displayWidth, vt.displayHeight));
-  const pw = Math.max(2, Math.round(vt.displayWidth * k)), ph = Math.max(2, Math.round(vt.displayHeight * k));
-  const sink = new mb.CanvasSink(vt, { width: pw, height: ph, fit: 'fill' });
-  const c = makeCanvas(pw, ph);
-  const wc = await sink.getCanvas(Math.min(0.1, duration / 2));
-  if (wc) ctx2d(c).drawImage(wc.canvas, 0, 0, pw, ph);
-  freeCanvas(c);
-  return performance.now() - t;
-}
-let hadVideoImport = false;
-async function reportVideoImportTime(files, totalMs) {
-  const vids = files.filter(isVideoFile);
-  if (!vids.length || state.busy) return;
-  const first = !hadVideoImport; hadVideoImport = true;
-  const sec = ms => (ms / 1000).toFixed(2);
-  let newCore = 0, oldCore = 0;
-  for (const it of state.items) if (vids.includes(it.file) && it.importMs) newCore += it.importMs;
-  for (const f of vids) { try { oldCore += await oldVideoImportMs(f); } catch (e) { return; } }
-  // 舊做法：沒有在選單開著時先載入讀影片的程式，第一次匯入要多等它載入
-  const oldTotal = totalMs - newCore + oldCore + (first ? MB_LOAD_MS : 0);
-  // 收到的檔案：名稱、格式、大小（跟「照片」App 裡的資訊比，看 iPhone 有沒有先轉檔）
-  const info = vids.map(f => { const it = state.items.find(x => x.file === f); const c = it && it.v && it.v.vt ? String(it.v.vt.codec || '').toUpperCase().replace('AVC', 'H.264') : '?'; const res = it && it.v ? `${Math.max(it.v.w, it.v.h) >= 3800 ? '4K' : Math.min(it.v.w, it.v.h) + 'p'}` : ''; return `${f.name}\n${c}｜${res}｜${(f.size / 1048576).toFixed(0)} MB`; }).join('\n');
-  toast(`${info}\n讀取 ${sec(totalMs)} 秒（舊 ${sec(oldTotal)}）`, 15000);
 }
 
 function freeVideo(it) {
