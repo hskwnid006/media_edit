@@ -202,13 +202,13 @@
   <!-- 灰白格子底：看得到哪裡已經變透明 -->
   <div class="cutwrap" id="cutWrap">
     <canvas id="cutCanvas" aria-label="去背後的簽名"></canvas>
-    <p class="cutempty" id="cutEmpty" hidden>沒有找到筆跡或圖案<br>試試把去背強度調弱</p>
+    <p class="cutempty" id="cutEmpty" hidden>沒有找到筆跡或圖案<br>試試把粗細往右調</p>
     <!-- 還沒選照片：整塊都可以點（鋪滿小按鈕，iPhone 才不會出現大圓） -->
     <div class="cutadd" id="cutAdd" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>選一張照片</span><small>淺色背景配深色字，或深色背景配淺色字</small><div class="tiles" id="cutTiles"></div></div>
   </div>
   <div class="coltools">
-    <span class="lbl" id="cutStrengthRow">Strength</span>
-    <div class="num"><input id="cutStrength" type="range" min="0" max="100" step="5" aria-label="去背強度"><output id="cutStrengthOut" class="mono"></output></div>
+    <span class="lbl" id="cutStrengthRow">Width</span>
+    <div class="num"><input id="cutStrength" type="range" min="0" max="100" step="5" aria-label="筆畫粗細（往右比較粗）"><output id="cutStrengthOut" class="mono"></output></div>
     <span class="lbl">Color</span>
     <div class="opts" id="cutColor"><button class="chip" data-m="mono">單色（可換顏色）</button><button class="chip" data-m="orig">原本的顏色</button></div>
   </div>

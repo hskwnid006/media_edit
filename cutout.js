@@ -179,9 +179,10 @@ function drawCut() {
   x.drawImage(o, 0, 0, cutCv.width, cutCv.height);
 }
 function renderCut() {
-  const r = $('#cutStrength');
-  r.value = cut.strength; setRangeFill(r);
-  $('#cutStrengthOut').textContent = String(cut.strength).padStart(2, '0');
+  // 滑桿是「粗細」（往右＝筆畫留比較多、比較粗），跟內部的去背強度剛好相反（使用者 2026/12/03：原本的方向感覺弄反了）
+  const r = $('#cutStrength'), thick = 100 - cut.strength;
+  r.value = thick; setRangeFill(r);
+  $('#cutStrengthOut').textContent = String(thick).padStart(2, '0');
   $('#cutStrengthRow').hidden = false;
   document.querySelectorAll('#cutColor .chip').forEach(b => b.classList.toggle('on', (b.dataset.m === 'mono') === cut.mono));
 }
@@ -218,7 +219,7 @@ function cutLeave() { const from = cut.from; cutClose(); if (from === 'home') sh
   $('#cutFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCut(f); });
   $('#cutAlbum').addEventListener('click', cutAlbum);
   $('#cutAlbum').innerHTML = `${IC.save}<span>存到相簿</span>`;
-  $('#cutStrength').addEventListener('input', e => { cut.strength = +e.target.value; renderCut(); cutSchedule(); });
+  $('#cutStrength').addEventListener('input', e => { cut.strength = 100 - +e.target.value; renderCut(); cutSchedule(); });
   document.querySelectorAll('#cutColor .chip').forEach(b => b.addEventListener('click', () => { cut.mono = b.dataset.m === 'mono'; renderCut(); cutRun(); }));
   $('#cutSave').addEventListener('click', cutSave);
   window.addEventListener('resize', () => { if (state.page === 'cut') drawCut(); });
