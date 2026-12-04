@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261204-142148">
+<meta name="app-version" content="20261204-143355">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -233,6 +233,8 @@
   <div class="pagebar">
     <button class="pill icon" id="colBack" aria-label="返回"></button>
     <span class="title">照片拼貼</span>
+    <span class="sp"></span>
+    <button class="pill" id="colReset">重設</button>
     <button class="pill" id="colClear">清除</button>
   </div>
   <!-- 拼貼本身：空的格子點一下選照片；有照片的格子可以拖曳、兩指放大縮小，點一下選取 -->
@@ -242,6 +244,7 @@
     <div id="colPlus"></div>
     <div class="colacts" id="colActs" hidden>
       <button class="pill solid" id="colSwap">換照片</button>
+      <button class="pill" id="colResetSlot">還原</button>
       <button class="pill" id="colRemove">移除</button>
     </div>
   </div>

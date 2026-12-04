@@ -1,6 +1,6 @@
 // 離線用：第一次打開時把整個 App 存起來；之後有網路就拿最新版（並順便更新存檔），沒網路（飛航模式）就用存下來的那份。
 // 只處理這個網站自己的檔案，不會連到任何其他網站。
-const CACHE = 'watermark-20261204-142148';
+const CACHE = 'watermark-20261204-143355';
 const FILES = ['./', './index.html', './boot.js', './app.js', './app.css', './vendor/jpeg-encoder.js', './meta.js', './video.js', './sign.js', './collage.js', './cutout.js', './stickerlib.js', './vendor/mediabunny.min.mjs', './manifest.json', './app-icon-white-180.png', './app-icon-white-192.png', './app-icon-white-512.png'];
 const NET_TIMEOUT = 4000;   // 網路很慢時，等 4 秒就先用存下來的
 

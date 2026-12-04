@@ -158,11 +158,13 @@ function renderCollage() {
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? col.color : '';
   custom.style.color = isCustom ? (luminance(col.color) > 0.5 ? '#1D1D1F' : '#fff') : '';
-  // 選中一格（有照片）：換照片／移除
+  // 選中一格（有照片）：換照片／還原／移除
   const selSlot = col.sel >= 0 && col.sel < col.n ? col.slots[col.sel] : null;
   $('#colActs').hidden = !selSlot || col.busy;
+  $('#colResetSlot').disabled = !selSlot || col.busy || (selSlot.z <= 1.001 && Math.abs(selSlot.cx - 0.5) < 0.005 && Math.abs(selSlot.cy - 0.5) < 0.005);
   // 最下面的按鈕
   const full = colFilled() === col.n;
+  $('#colReset').disabled = col.busy || colIsDefault();
   $('#colClear').disabled = col.busy || !col.slots.some(Boolean);
   $('#colMake').hidden = !!col.result;
   $('#colDone').hidden = !col.result;
@@ -230,6 +232,30 @@ function colRemove(i) {
   col.slots[i] = null;
   col.sel = -1;
   colChanged();
+}
+function colIsDefault() {
+  if (col.n !== 4 || col.ratio !== 0 || col.border !== 2 || col.color !== '#ffffff') return false;
+  if ((col.layout[col.n] || 0) !== 0) return false;
+  return !col.slots.some(s => s && (s.z > 1.001 || Math.abs(s.cx - 0.5) >= 0.005 || Math.abs(s.cy - 0.5) >= 0.005));
+}
+function colResetSlot(i) {
+  const s = col.slots[i];
+  if (!s || col.busy) return;
+  s.z = 1; s.cx = 0.5; s.cy = 0.5;
+  colChanged();
+  toast('已還原這格位置');
+}
+function colResetAll() {
+  if (col.busy || colIsDefault()) return;
+  col.n = 4;
+  col.layout = { 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  col.ratio = 0;
+  col.border = 2;
+  col.color = '#ffffff';
+  col.slots.forEach(s => { if (s) { s.z = 1; s.cx = 0.5; s.cy = 0.5; } });
+  if (col.sel >= col.n) col.sel = -1;
+  colChanged(true);
+  toastDone('已還原預設設定');
 }
 async function colClearAll() {
   if (col.busy || !col.slots.some(Boolean)) return;
@@ -403,7 +429,9 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
   }
   $('#colBack').innerHTML = IC_SIG.back;
   $('#colBack').addEventListener('click', () => { if (!col.busy) showPage('main'); });
+  $('#colReset').addEventListener('click', colResetAll);
   $('#colClear').addEventListener('click', colClearAll);
+  $('#colResetSlot').addEventListener('click', () => { if (col.sel >= 0) colResetSlot(col.sel); });
   const cnt = $('#colCount');
   for (let n = 2; n <= COLLAGE_MAX; n++) {
     const b = document.createElement('button');

@@ -294,8 +294,8 @@ body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 .colwrap{position:relative;flex:1;min-height:160px;margin:12px 16px 0;display:flex;align-items:center;justify-content:center}
 #colCanvas{display:block;touch-action:none;-webkit-touch-callout:none;border-radius:4px;box-shadow:0 0 0 1px var(--s800)}
 /* 選中一格時：浮在拼貼下緣的「換照片／移除」 */
-.colacts{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
-.colacts .pill{box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.colacts{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px;z-index:2;white-space:nowrap}
+.colacts .pill{box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}
 .colacts .pill.solid{background:var(--primary);color:var(--on-primary);font-weight:600}
 .coltools{flex-shrink:0;display:grid;grid-template-columns:64px 1fr;gap:9px 12px;align-items:center;padding:14px 22px 2px}
 .coltools .opts{margin-right:-22px;padding-right:22px}
@@ -339,7 +339,7 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagefoot .btns .outline{flex:0 0 42%}
 /* 簽名去背、照片拼貼、貼紙：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
 #cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
-#cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child{margin-left:auto}
+#cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child{margin-left:auto}
 /* 貼紙透明格子底與卡片預覽 */
 .checker{background-color:#fff;background-image:linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%),linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%);background-size:14px 14px;background-position:0 0,7px 7px}
 .stkpv{display:block;width:100%;aspect-ratio:4/3;border:0;padding:0;cursor:pointer}
