@@ -221,7 +221,7 @@ async function addStkToItem(rec) {
     const photoAr = it.prev.height / it.prev.width;
     let sw = 0.42;
     if (sw * ar / photoAr > 0.45) sw = 0.45 * photoAr / ar;
-    const st = { id: nextId++, src, ar, cx: 0.5, cy: 0.5, w: sw, rot: 0, shape: 'rect', isLib: true };
+    const st = { id: nextId++, src, ar, cx: 0.5, cy: 0.5, w: sw, rot: 0, shape: 'rect', isLib: true, libId: rec.id };
     it.stickers.push(st);
     state.sel = { type: 'sticker', id: st.id };
     state.tab = 'stk';
@@ -290,10 +290,12 @@ function renderStkTab(cur) {
   add.disabled = state.busy;
   add.addEventListener('click', () => openStksPage('editor'));
   box.appendChild(add);
+  const selSt = (state.sel && state.sel.type === 'sticker' && cur) ? cur.stickers.find(s => s.id === state.sel.id && s.isLib) : null;
+  const selLibId = selSt ? selSt.libId : null;
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   for (const rec of stkLib.list) {
     const b = document.createElement('button');
-    b.className = 'sgi checker'; b.setAttribute('aria-label', '把這張貼紙放到這' + unitOne(cur));
+    b.className = 'sgi checker' + (selLibId && rec.id === selLibId ? ' on' : ''); b.setAttribute('aria-label', '把這張貼紙放到這' + unitOne(cur));
     b.disabled = state.busy || !cur || !cur.prev;
     let th = stkLib.thumbs[rec.id];
     if (!th) {
@@ -305,9 +307,8 @@ function renderStkTab(cur) {
     b.addEventListener('click', () => addStkToItem(rec));
     box.appendChild(b);
   }
-  const selLib = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && s.isLib));
   $('#stkTabPaste').disabled = state.busy || !cur || !cur.prev;
-  $('#delLibStk').hidden = !selLib || state.busy;
+  $('#delLibStk').hidden = !selSt || state.busy;
   $('#stkTabHint').hidden = stkLib.list.length > 0;
 }
 

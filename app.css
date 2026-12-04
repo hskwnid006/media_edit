@@ -150,9 +150,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .stk.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
 
 /* 簽名分頁：存好的簽名橫向排一列（第一格是「＋」），下面是透明度、顏色（沒選中照片上的簽名時反灰） */
-.siglist{display:flex;gap:10px;overflow-x:auto;margin:0 -22px;padding:16px 22px 4px}
+.siglist{display:flex;gap:10px;overflow-x:auto;margin:0 -22px;padding:16px 22px 5px}
 .sgi{position:relative;flex:0 0 auto;width:84px;height:56px;border:0;border-radius:10px;padding:0;background:var(--s900);overflow:hidden}
 .sgi canvas{display:block;width:84px;height:56px}
+.sgi.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
 .sgi.add{width:56px;background:transparent;box-shadow:inset 0 0 0 1px var(--s800);color:var(--s400);display:flex;align-items:center;justify-content:center}
 .sgi:disabled{opacity:.4}
 #sigOpts.off{opacity:.35}
@@ -163,8 +164,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .desc{margin:8px 0 14px;color:var(--s400);font-size:14px;line-height:1.55}
 /* 貼紙分頁：緊湊排法，讓貼紙列＋貼上按鈕＋完成編輯剛好放進一般高度，不裁切、不用捲動 */
 .panel[data-panel=stk]{padding:0 0 2px}
-.panel[data-panel=stk] .siglist{padding:10px 22px 2px}
-.panel[data-panel=stk] .imgrow{padding:8px 0 2px}
+.panel[data-panel=stk] .siglist{padding:10px 22px 5px}
+.panel[data-panel=stk] .imgrow{padding:5px 0 2px}
 .panel[data-panel=stk] .imgrow .primary,.panel[data-panel=stk] .imgrow .outline{min-height:40px}
 .panel[data-panel=stk] .desc{margin:4px 0 2px;font-size:12.5px;line-height:1.4}
 .applybtns{display:flex;gap:10px}

@@ -204,15 +204,16 @@ function renderSigTab(cur) {
   add.disabled = state.busy;
   add.addEventListener('click', () => openDraw('editor'));
   box.appendChild(add);
+  const st = targetSig();
+  const selSigId = st && st.sig ? st.sig.id : null;
   for (const s of sig.list) {
     const b = document.createElement('button');
-    b.className = 'sgi'; b.setAttribute('aria-label', '把這個簽名放到這' + unitOne(cur));
+    b.className = 'sgi' + (selSigId && s.id === selSigId ? ' on' : ''); b.setAttribute('aria-label', '把這個簽名放到這' + unitOne(cur));
     b.disabled = state.busy || !cur || !cur.prev;
     b.appendChild(sigThumb(s));
     b.addEventListener('click', () => addSigToItem(s));
     box.appendChild(b);
   }
-  const st = targetSig();
   const look = st || sig.style;
   $('#sigOpts').classList.toggle('off', !st);
   const op = $('#sigOpacity');
