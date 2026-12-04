@@ -4,14 +4,14 @@
 
 const g7x = {
   file: null, prev: null, glow: null, out: null,
-  strength: 70, holding: false, busy: false, result: null,
+  strength: 70, showOrig: false, busy: false, result: null,
 };
 
 function g7xFree() {
   freeCanvas(g7x.prev); g7x.prev = null;
   freeCanvas(g7x.glow); g7x.glow = null;
   freeCanvas(g7x.out); g7x.out = null;
-  g7x.file = null; g7x.result = null; g7x.holding = false;
+  g7x.file = null; g7x.result = null; g7x.showOrig = false;
 }
 
 // 做一張約 160px 的高光柔光底圖（只留亮部並做 2 次可分離方框模糊；不靠 ctx.filter，iOS Safari 一致）
@@ -161,7 +161,7 @@ function g7xRenderPreview() {
   }
   const octx = ctx2d(g7x.out, cs, { willReadFrequently: true });
   octx.drawImage(g7x.prev, 0, 0);
-  if (!g7x.holding) g7xApplyStrip(octx, pw, ph, 0, ph, g7x.strength, g7x.glow, cs);
+  g7xApplyStrip(octx, pw, ph, 0, ph, g7x.strength, g7x.glow, cs);
   g7xDrawCanvas();
 }
 
@@ -171,7 +171,7 @@ function g7xDrawCanvas() {
   cv.hidden = false;
   const r = wrap.getBoundingClientRect();
   const mw = Math.max(100, r.width), mh = Math.max(100, r.height);
-  const src = g7x.holding ? g7x.prev : g7x.out;
+  const src = g7x.showOrig ? g7x.prev : g7x.out;
   const k = Math.min(mw / src.width, mh / src.height);
   const cssW = Math.max(1, Math.round(src.width * k)), cssH = Math.max(1, Math.round(src.height * k));
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -188,8 +188,11 @@ function g7xSyncUI() {
   document.body.classList.toggle('g7x-busy', g7x.busy);
   $('#g7xAdd').hidden = has;
   $('#g7xPick').hidden = !has;
-  $('#g7xHint').hidden = !has;
-  $('#g7xHint').textContent = g7x.holding ? '原圖' : '長按畫面可看原圖對比';
+  const cmp = $('#g7xCompare');
+  cmp.hidden = !has;
+  cmp.disabled = g7x.busy;
+  cmp.classList.toggle('on', g7x.showOrig);
+  cmp.textContent = g7x.showOrig ? '目前：原圖（點一下看特效）' : '對比原圖';
   const sl = $('#g7xStrength');
   sl.disabled = !has || g7x.busy;
   sl.value = g7x.strength;
@@ -282,19 +285,19 @@ async function g7xMakeFull() {
   });
   $('#g7xStrength').addEventListener('input', e => {
     g7x.strength = Number(e.target.value);
+    g7x.showOrig = false;   // 調滑桿時自動切回特效畫面，馬上看到變化
     g7x.result = null;
     g7xRenderPreview();
     g7xSyncUI();
   });
   $('#g7xSave').addEventListener('click', g7xMakeFull);
-  // 長按預覽圖可看原圖對比
-  const cv = $('#g7xCanvas');
-  const holdOn = () => { if (!g7x.prev || g7x.busy) return; g7x.holding = true; g7xDrawCanvas(); g7xSyncUI(); };
-  const holdOff = () => { if (!g7x.holding) return; g7x.holding = false; g7xDrawCanvas(); g7xSyncUI(); };
-  cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (err) {} holdOn(); });
-  cv.addEventListener('pointerup', holdOff);
-  cv.addEventListener('pointercancel', holdOff);
-  cv.addEventListener('lostpointercapture', holdOff);
+  // 一鍵前後比對按鈕：按一下切原圖、再按一下切回特效
+  $('#g7xCompare').addEventListener('click', () => {
+    if (!g7x.prev || g7x.busy) return;
+    g7x.showOrig = !g7x.showOrig;
+    g7xDrawCanvas();
+    g7xSyncUI();
+  });
   window.addEventListener('resize', () => { if (state.page === 'g7x') { g7xSyncUI(); if (g7x.prev) g7xDrawCanvas(); } });
 })();
 

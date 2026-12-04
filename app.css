@@ -338,5 +338,6 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 .g7xadd{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:14px;background:var(--s950);color:var(--accent);font-size:16px;font-weight:600}
 .g7xadd .ic{width:30px;height:30px}
 .g7xadd small{color:var(--s400);font-size:12.5px;font-weight:400}
-.g7xhint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;background:rgba(29,29,31,.65);color:#fff;font-size:12px;pointer-events:none;white-space:nowrap}
+.g7xcmp{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.92);color:var(--s50);box-shadow:0 2px 10px rgba(0,0,0,.18);font-weight:600;white-space:nowrap;z-index:2}
+.g7xcmp.on{background:var(--s50);color:var(--s950)}
 body.g7x-none #g7x .coltools,body.g7x-busy #g7x .coltools{opacity:.4;pointer-events:none}
