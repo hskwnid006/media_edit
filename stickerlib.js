@@ -9,7 +9,7 @@ const STK_MAX_SIDE = 1200;
 
 const stkLib = {
   db: null,
-  list: [],        // [{ id, created, w, h, blob }]，最新在最前面
+  list: [],        // [{ id, created, w, h, buf }]，最舊在最前面（越左上越早，越右下越新）
   canvases: {},    // id -> decoded HTMLCanvasElement
   thumbs: {},      // id -> 縮圖 canvas（編輯頁橫列用）
   from: 'home',    // 'home' | 'editor'
@@ -62,7 +62,7 @@ async function stkLoadAll() {
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     }));
-    items.sort((a, b) => (b.created || 0) - (a.created || 0));
+    items.sort((a, b) => (a.created || 0) - (b.created || 0));
     stkLib.list = items;
   } catch (e) {
     stkLib.list = [];
@@ -168,10 +168,12 @@ async function stkAddBlobs(blobs, autoPlace) {
         }
         // 存成 ArrayBuffer 而非 Blob，避開 iOS WebKit IndexedDB 寫入 Blob 偶發失敗的問題
         const buf = await res.blob.arrayBuffer();
-        const rec = { id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, created: Date.now(), w: res.w, h: res.h, buf };
+        const prevTs = stkLib.list.length ? (stkLib.list[stkLib.list.length - 1].created || 0) : 0;
+        const created = Math.max(Date.now(), prevTs + 1);
+        const rec = { id: `stk_${created}_${Math.random().toString(36).slice(2, 7)}`, created, w: res.w, h: res.h, buf };
         await stkPutDB(rec);
         stkLib.canvases[rec.id] = res.canvas;
-        stkLib.list.unshift(rec);
+        stkLib.list.push(rec);
         lastRec = rec;
         added++;
       } catch (e) {
@@ -198,7 +200,7 @@ async function stkAddBlobs(blobs, autoPlace) {
 async function stkPaste(autoPlace = false) {
   if (stkLib.busy) return;
   if (!navigator.clipboard || !navigator.clipboard.read) {
-    toast('這支瀏覽器不支援直接貼上，請改用「匯入」', 3600);
+    toast('這支瀏覽器不支援直接貼上，請改用「匯入檔案」', 3600);
     return;
   }
   try {
@@ -210,7 +212,7 @@ async function stkPaste(autoPlace = false) {
       if (imgType) blobs.push(await ci.getType(imgType));
     }
     if (!blobs.length) {
-      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存影像」，再按右上角「匯入」', 5200);
+      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存到檔案」，再按右上角「匯入檔案」', 5200);
       return;
     }
     await stkAddBlobs(blobs, autoPlace);
