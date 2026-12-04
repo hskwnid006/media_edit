@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261204-143355">
+<meta name="app-version" content="20261204-144619">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -242,11 +242,7 @@
     <canvas id="colCanvas" aria-label="拼貼（點空的格子加照片，拖曳或兩指縮放調整）"></canvas>
     <!-- 空的格子中間的「＋」：真的按鈕（放在拼貼上面）。iPhone 的選單要從按鈕長出來才正常，直接點畫布會出現一個大圓 -->
     <div id="colPlus"></div>
-    <div class="colacts" id="colActs" hidden>
-      <button class="pill solid" id="colSwap">換照片</button>
-      <button class="pill" id="colResetSlot">還原</button>
-      <button class="pill" id="colRemove">移除</button>
-    </div>
+    <button class="coldel" id="colDel" aria-label="移除這張照片" hidden></button>
   </div>
   <div class="coltools">
     <span class="lbl">Photos</span>

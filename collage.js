@@ -123,6 +123,14 @@ function placePlus() {
     Object.assign(cell.style, { width: `${r.w * k}px`, height: `${r.h * k}px`, left: `${ox + r.x * k}px`, top: `${oy + r.y * k}px` });
     fillTiles(cell.querySelector('.tiles'), r.w * k, r.h * k, `在第 ${i + 1} 格加照片`, b => colPick(i, b));
   });
+  // 選中一格時，把黑底白叉移除鈕放在該格右上角（跟編輯頁縮圖的刪除鈕統一樣式）
+  const del = $('#colDel');
+  const sr = col.sel >= 0 && col.sel < col.n && col.slots[col.sel] && !col.busy ? rects[col.sel] : null;
+  del.hidden = !sr;
+  if (sr) {
+    del.style.left = `${ox + (sr.x + sr.w) * k - 2}px`;
+    del.style.top = `${oy + sr.y * k + 2}px`;
+  }
 }
 // 版型的小圖
 function layoutIcon(rects, on) {
@@ -158,10 +166,6 @@ function renderCollage() {
   custom.classList.toggle('on', isCustom);
   custom.style.background = isCustom ? col.color : '';
   custom.style.color = isCustom ? (luminance(col.color) > 0.5 ? '#1D1D1F' : '#fff') : '';
-  // 選中一格（有照片）：換照片／還原／移除
-  const selSlot = col.sel >= 0 && col.sel < col.n ? col.slots[col.sel] : null;
-  $('#colActs').hidden = !selSlot || col.busy;
-  $('#colResetSlot').disabled = !selSlot || col.busy || (selSlot.z <= 1.001 && Math.abs(selSlot.cx - 0.5) < 0.005 && Math.abs(selSlot.cy - 0.5) < 0.005);
   // 最下面的按鈕
   const full = colFilled() === col.n;
   $('#colReset').disabled = col.busy || colIsDefault();
@@ -237,13 +241,6 @@ function colIsDefault() {
   if (col.n !== 4 || col.ratio !== 0 || col.border !== 2 || col.color !== '#ffffff') return false;
   if ((col.layout[col.n] || 0) !== 0) return false;
   return !col.slots.some(s => s && (s.z > 1.001 || Math.abs(s.cx - 0.5) >= 0.005 || Math.abs(s.cy - 0.5) >= 0.005));
-}
-function colResetSlot(i) {
-  const s = col.slots[i];
-  if (!s || col.busy) return;
-  s.z = 1; s.cx = 0.5; s.cy = 0.5;
-  colChanged();
-  toast('已還原這格位置');
 }
 function colResetAll() {
   if (col.busy || colIsDefault()) return;
@@ -431,7 +428,8 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
   $('#colBack').addEventListener('click', () => { if (!col.busy) showPage('main'); });
   $('#colReset').addEventListener('click', colResetAll);
   $('#colClear').addEventListener('click', colClearAll);
-  $('#colResetSlot').addEventListener('click', () => { if (col.sel >= 0) colResetSlot(col.sel); });
+  $('#colDel').innerHTML = IC.x;
+  $('#colDel').addEventListener('click', () => { if (col.sel >= 0) colRemove(col.sel); });
   const cnt = $('#colCount');
   for (let n = 2; n <= COLLAGE_MAX; n++) {
     const b = document.createElement('button');
@@ -463,11 +461,9 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
   sw.appendChild(lab);
   $('#colFile').addEventListener('change', async e => { colPickDone(); const at = col.pickFor; col.pickFor = -1; await colAddFiles(e.target.files, at); e.target.value = ''; });
   $('#colFile').addEventListener('cancel', colPickDone);
-  $('#colSwap').addEventListener('click', e => { if (col.sel >= 0) colPick(col.sel, e.currentTarget); });
   // 編輯頁左上的「返回拼貼」（這張是從拼貼送過去的才會出現）
   $('#backCol').innerHTML = IC_SIG.back;
   $('#backCol').addEventListener('click', colBackFromEditor);
-  $('#colRemove').addEventListener('click', () => { if (col.sel >= 0) colRemove(col.sel); });
   $('#colMake').addEventListener('click', colMake);
   $('#colSave').addEventListener('click', () => { if (col.result) shareFiles([col.result]); });
   $('#colEdit').addEventListener('click', colToEditor);

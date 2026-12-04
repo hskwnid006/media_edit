@@ -293,10 +293,9 @@ body.on-page #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 /* ---------- 照片拼貼 ---------- */
 .colwrap{position:relative;flex:1;min-height:160px;margin:12px 16px 0;display:flex;align-items:center;justify-content:center}
 #colCanvas{display:block;touch-action:none;-webkit-touch-callout:none;border-radius:4px;box-shadow:0 0 0 1px var(--s800)}
-/* 選中一格時：浮在拼貼下緣的「換照片／移除」 */
-.colacts{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px;z-index:2;white-space:nowrap}
-.colacts .pill{box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}
-.colacts .pill.solid{background:var(--primary);color:var(--on-primary);font-weight:600}
+/* 選中一格時：右上角黑底白叉移除鈕（跟編輯頁縮圖的刪除鈕統一樣式） */
+.coldel{position:absolute;z-index:3;width:24px;height:24px;padding:0;border-radius:12px;background:var(--s50);color:var(--bg);border:2px solid var(--s950);display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);box-shadow:0 2px 6px rgba(0,0,0,.22)}
+.coldel .ic{width:12px;height:12px;stroke-width:2.6}
 .coltools{flex-shrink:0;display:grid;grid-template-columns:64px 1fr;gap:9px 12px;align-items:center;padding:14px 22px 2px}
 .coltools .opts{margin-right:-22px;padding-right:22px}
 .coltools .chip{height:32px;padding:0 13px}
