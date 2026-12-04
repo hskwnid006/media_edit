@@ -201,7 +201,11 @@ async function stkRemove(id) {
   try {
     await stkDeleteDB(id);
     stkLib.list = stkLib.list.filter(x => x.id !== id);
-    freeCanvas(stkLib.canvases[id]); delete stkLib.canvases[id];
+    const cv = stkLib.canvases[id];
+    // 已經貼在照片上的貼紙若仍共用這張畫布，就不要清空寬高（只解除貼紙庫參考），避免重繪或輸出報錯
+    const inUse = !!cv && state.items.some(it => it.stickers && it.stickers.some(s => s.src === cv));
+    if (!inUse) freeCanvas(cv);
+    delete stkLib.canvases[id];
     freeCanvas(stkLib.thumbs[id]); delete stkLib.thumbs[id];
     renderStksPage();
     renderStkTab(state.items[state.cur]);
