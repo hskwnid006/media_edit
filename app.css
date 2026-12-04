@@ -142,7 +142,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 
 /* 圖片 */
 .imgrow{display:flex;gap:10px;padding:16px 0 18px}
-.imgrow .outline{min-height:42px;font-size:15px;padding:0 16px 0 13px}
+.imgrow .outline,.imgrow .primary{min-height:42px;font-size:15px;padding:0 16px 0 13px}
+.imgrow .primary .ic{width:18px;height:18px}
 .stickers{display:flex;gap:10px;flex-wrap:wrap;padding:10px 0 0}
 .stk{position:relative;width:54px;height:54px;border:0;border-radius:10px;padding:0;background:var(--s900);overflow:hidden}
 .stk canvas{display:block;width:54px;height:54px}
@@ -196,7 +197,7 @@ body.busy .sheet-body > .tabs,body.busy .sheet-body > .panel,body.busy .thumbs{p
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 
 /* 提示（轉圈 → 打勾，可以左右滑掉），在面板上面 */
-#toast{position:absolute;left:50%;bottom:calc(var(--sheetH) + var(--kb) + 14px);transform:translate(-50%,10px);max-width:calc(100vw - 40px);display:flex;align-items:center;gap:9px;background:var(--s50);color:var(--bg);font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y;white-space:nowrap}
+#toast{position:absolute;left:50%;bottom:calc(var(--sheetH) + var(--kb) + 14px);transform:translate(-50%,10px);max-width:calc(100vw - 40px);width:max-content;display:flex;align-items:center;gap:9px;background:var(--s50);color:var(--bg);font-size:14px;font-weight:500;padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:pan-y;text-align:center;line-height:1.4}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 #toast.drag{transition:none}

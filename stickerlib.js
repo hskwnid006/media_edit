@@ -174,12 +174,12 @@ async function stkPaste(autoPlace = false) {
       if (imgType) blobs.push(await ci.getType(imgType));
     }
     if (!blobs.length) {
-      toast('剪貼簿裡沒有圖片，請先在「照片」長按人物按「拷貝」', 3800);
+      toast('剪貼簿裡沒有圖片，請先拷貝再貼上', 3200);
       return;
     }
     await stkAddBlobs(blobs, autoPlace);
   } catch (e) {
-    toast('沒有讀取到剪貼簿圖片（請按「允許貼上」，或改用「匯入」）', 3800);
+    toast('沒有讀取到剪貼簿圖片，請再試一次', 3200);
   }
 }
 
