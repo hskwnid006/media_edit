@@ -639,8 +639,12 @@ function resetPending() { state.results = null; state.pending = null; }
 function render() { renderInner(); measureTextNatural(); updateSheetH(); }
 // 面板高度 = 上面（橫槓＋縮圖）＋內容區（固定高度，收起時是 0）＋儲存列。用算的，不用量，拖曳和動畫時照片區才會跟面板完全同步
 function updateSheetH() {
-  let h = 0;
-  if (!$('#work').hidden) h = $('#sheetHd').offsetHeight + bodyH + (parseFloat(getComputedStyle($('#sheet')).paddingBottom) || 0);   // 儲存按鈕在內容區裡面，不另外算
+  if ($('#work').hidden) {
+    // 編輯中暫時切到「畫簽名／貼紙」等子頁時保留原本 --sheetH，返回編輯頁才不會從 0 拉回造成照片縮放動畫
+    if (!state.editing && !state.items.length) document.documentElement.style.setProperty('--sheetH', '0px');
+    return;
+  }
+  const h = $('#sheetHd').offsetHeight + bodyH + (parseFloat(getComputedStyle($('#sheet')).paddingBottom) || 0);   // 儲存按鈕在內容區裡面，不另外算
   document.documentElement.style.setProperty('--sheetH', `${Math.round(Math.max(0, h))}px`);
 }
 function renderInner() {
