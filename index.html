@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261204-163735">
+<meta name="app-version" content="20261204-210908">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -320,15 +320,6 @@
     <p class="dlg-d" id="askD"></p>
     <button class="primary" id="askOk"></button>
     <button class="outline wide" id="askCancel"></button>
-  </div>
-</div>
-<!-- iOS Safari 原生貼上備援視窗（當 navigator.clipboard.read() 在背景切換後失效時自動接手） -->
-<div id="stkNativePaste" class="dlg-bg" hidden>
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="stkNpT">
-    <p class="dlg-t" id="stkNpT">改用 iPhone 原生貼上</p>
-    <p class="dlg-d">Safari 剪貼簿連線暫時中斷。請點一下下方藍色框框，再點 iPhone 跳出的黑底「貼上」即可：</p>
-    <div id="stkPasteBox" class="stkpastebox" contenteditable="true" inputmode="none" spellcheck="false" aria-label="原生貼上區域" data-placeholder="點這裡 → 按上方「貼上」"></div>
-    <button class="outline wide" id="stkNpCancel">取消</button>
   </div>
 </div>
 <!-- 只能直著用：手機橫著拿時蓋上這個請使用者轉直（iPhone 網頁沒辦法鎖定方向） -->

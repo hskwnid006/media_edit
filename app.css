@@ -356,7 +356,3 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 .stkzoom-stage.bg-light{background:#FFFFFF}
 #stkZoomCv{display:block;max-width:100%;max-height:100%;transform-origin:center center;will-change:transform;pointer-events:none}
 .stkzoom-bar{flex-shrink:0;display:flex;justify-content:center;gap:10px;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px)}
-/* iOS 原生貼上備援框（contenteditable，inputmode=none 不彈鍵盤，點一下觸發系統原生「貼上」選單） */
-.stkpastebox{margin:12px 0 6px;min-height:78px;padding:14px;border-radius:16px;border:1.5px dashed var(--primary);background:#F5F9FF;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;font-weight:600;outline:none;-webkit-user-select:text;user-select:text;caret-color:transparent}
-.stkpastebox:empty::before{content:attr(data-placeholder);pointer-events:none}
-.stkpastebox img{max-width:100%;max-height:60px;object-fit:contain}

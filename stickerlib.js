@@ -148,7 +148,7 @@ async function stkNormalizeBlob(inputBlob) {
   return { blob, w: ow, h: oh, hasAlpha, canvas: outC };
 }
 
-async function stkAddBlobs(blobs, autoPlace, metaInfo = '') {
+async function stkAddBlobs(blobs, autoPlace) {
   if (!blobs || !blobs.length || stkLib.busy) return 0;
   stkLib.busy = true;
   let added = 0, cancelled = 0, lastRec = null, lastErr = null;
@@ -158,10 +158,9 @@ async function stkAddBlobs(blobs, autoPlace, metaInfo = '') {
       try {
         const res = await stkNormalizeBlob(b);
         if (!res.hasAlpha) {
-          const detail = metaInfo ? `\n（收到格式：${metaInfo}）` : (b.type ? `\n（收到格式：${b.type}）` : '');
           const ok = await ask({
             t: '這張沒有透明背景',
-            d: `這看起來是整張照片，不是去背好的摳圖。確定要存成貼紙嗎？${detail}`,
+            d: '這看起來是整張照片，不是去背好的摳圖。確定要存成貼紙嗎？',
             ok: '仍然存入',
             cancel: '取消',
           });
@@ -195,140 +194,30 @@ async function stkAddBlobs(blobs, autoPlace, metaInfo = '') {
   return added;
 }
 
-// 從 HTML 剪貼簿內容抽出 data:image/... 圖片（部分 iOS 複製會把圖塞在 text/html）
-async function stkExtractHtmlImage(htmlText) {
-  const m = /src=["'](data:image\/[^"']+)["']/i.exec(htmlText || '');
-  if (!m) return null;
-  try {
-    const res = await fetch(m[1]);
-    const b = await res.blob();
-    return b && b.size > 0 ? b : null;
-  } catch (e) { return null; }
-}
-
-let stkNpAutoPlace = false;
-function openStkNativePaste(autoPlace) {
-  stkNpAutoPlace = !!autoPlace;
-  const box = $('#stkPasteBox');
-  if (box) box.textContent = '';
-  $('#stkNativePaste').hidden = false;
-}
-function closeStkNativePaste() {
-  const box = $('#stkPasteBox');
-  if (box) { box.textContent = ''; box.blur(); }
-  $('#stkNativePaste').hidden = true;
-}
-
-// 從系統剪貼簿讀取圖片（iPhone 照片長按人物「拷貝」→ 切回來按「從剪貼簿貼上」）
+// 從系統剪貼簿讀取圖片（回到第 1 版最純粹的讀法：iPhone 照片長按人物「拷貝」→ 切回來按「從剪貼簿貼上」）
 async function stkPaste(autoPlace = false) {
   if (stkLib.busy) return;
   if (!navigator.clipboard || !navigator.clipboard.read) {
-    openStkNativePaste(autoPlace);
+    toast('這支瀏覽器不支援直接貼上，請改用「匯入」', 3600);
     return;
   }
   try {
     const items = await navigator.clipboard.read();
     const blobs = [];
-    const seenTypes = [];
-    let readErr = '';
     for (const ci of items) {
-      const allTypes = Array.from(ci.types || []);
-      seenTypes.push(...allTypes);
-      // 1. 優先 image/png（保留透明），若讀不到或為空再試其他 image/* 格式
-      const imgTypes = allTypes.filter(t => t.startsWith('image/')).sort((a, b) => (a === 'image/png' ? -1 : b === 'image/png' ? 1 : 0));
-      let got = null;
-      for (const t of imgTypes) {
-        try {
-          const b = await ci.getType(t);
-          if (b && b.size > 0) { got = b; break; }
-        } catch (e) { readErr = e && e.name ? e.name : '讀取失敗'; }
-      }
-      // 2. 備援：檢查 text/html 是否內嵌 data:image/...
-      if (!got && allTypes.includes('text/html')) {
-        try {
-          const hb = await ci.getType('text/html');
-          got = await stkExtractHtmlImage(await hb.text());
-        } catch (e) {}
-      }
-      if (got) blobs.push(got);
+      const pngType = ci.types.find(t => t === 'image/png');
+      const imgType = pngType || ci.types.find(t => t.startsWith('image/'));
+      if (imgType) blobs.push(await ci.getType(imgType));
     }
     if (!blobs.length) {
-      // 第一性原理備援：iOS PWA 切到背景再切回後，WebKit 的 navigator.clipboard.read() 連線常失效回傳空 types；
-      // 改開原生 contenteditable 貼上框，讓 iOS 走系統底層原生 paste 管線把圖片送進來。
-      openStkNativePaste(autoPlace);
+      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存影像」，再按右上角「匯入」', 5200);
       return;
     }
     await stkAddBlobs(blobs, autoPlace);
   } catch (e) {
-    openStkNativePaste(autoPlace);
+    toast('沒有讀取到剪貼簿圖片，請再試一次', 3200);
   }
 }
-
-async function stkHandlePasteData(cd, autoPlace) {
-  if (!cd) return false;
-  // 同時掃描 clipboardData.items 與 clipboardData.files，避免 Safari 只把去背 PNG 放在 items 裡而 files 給的是原圖 JPEG
-  const cands = [];
-  const seen = new Set();
-  const pushCand = (f, src) => {
-    if (!f || !f.size) return;
-    const key = `${f.type}|${f.size}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    cands.push({ blob: f, type: f.type || '', src });
-  };
-  if (cd.items) {
-    for (const it of cd.items) {
-      if (it.type && it.type.startsWith('image/')) pushCand(it.getAsFile(), 'item');
-    }
-  }
-  if (cd.files && cd.files.length) {
-    for (const f of cd.files) if (isImage(f)) pushCand(f, 'file');
-  }
-  if (!cands.length && typeof cd.getData === 'function') {
-    const html = cd.getData('text/html');
-    if (html) {
-      const b = await stkExtractHtmlImage(html);
-      if (b) pushCand(b, 'html');
-    }
-  }
-  if (!cands.length) return false;
-  // 優先挑 image/png（去背透明圖），其次才是其他格式；記錄實際收到的所有格式以便診斷
-  cands.sort((a, b) => (a.type === 'image/png' ? -1 : b.type === 'image/png' ? 1 : 0));
-  const metaInfo = cands.map(c => `${c.type || 'unknown'} ${Math.round(c.blob.size / 1024)}KB`).join(', ');
-  // 若有多個候選（例如同時有 PNG 摳圖與 JPEG 原圖），優先只取第一個 PNG，不要重複存入原圖
-  const chosen = cands.some(c => c.type === 'image/png') ? [cands.find(c => c.type === 'image/png').blob] : [cands[0].blob];
-  closeStkNativePaste();
-  await stkAddBlobs(chosen, autoPlace, metaInfo);
-  return true;
-}
-
-// 備援：監聽原生 paste 事件（Safari 原生貼上管線不經過 navigator.clipboard.read()，背景切換後依然穩定）
-window.addEventListener('paste', async e => {
-  const npOpen = !$('#stkNativePaste').hidden;
-  const onStkPage = state.page === 'stks';
-  const onStkTab = state.page === 'main' && state.editing && state.tab === 'stk' && state.items.length > 0;
-  if (!npOpen && !onStkPage && !onStkTab) return;
-  if (!npOpen && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-  const autoPlace = npOpen ? stkNpAutoPlace : onStkTab;
-  const ok = await stkHandlePasteData(e.clipboardData, autoPlace);
-  if (ok) { e.preventDefault(); return; }
-  // 若 Safari 在原生貼上框裡直接插入 <img> 標籤而非放進 clipboardData，稍微等一幀再從 DOM 取出
-  if (npOpen) {
-    setTimeout(async () => {
-      const box = $('#stkPasteBox');
-      const img = box && box.querySelector('img');
-      if (img && img.src) {
-        try {
-          const res = await fetch(img.src);
-          const b = await res.blob();
-          if (b && b.size > 0) { closeStkNativePaste(); await stkAddBlobs([b], autoPlace); return; }
-        } catch (err) {}
-      }
-      if (box) box.textContent = '';
-      toast('剪貼簿裡沒有圖片，請先在「照片」長按人物按「拷貝」', 3600);
-    }, 80);
-  }
-});
 
 async function stkImportFiles(fileList) {
   const files = Array.from(fileList || []).filter(isImage);
@@ -618,8 +507,6 @@ function bindStkZoomGestures() {
   });
   $('#stkPasteBtn').addEventListener('click', () => stkPaste(false));
   $('#stkTabPaste').addEventListener('click', () => stkPaste(true));
-  $('#stkNpCancel').addEventListener('click', closeStkNativePaste);
-  $('#stkNativePaste').addEventListener('click', e => { if (e.target.id === 'stkNativePaste') closeStkNativePaste(); });
   $('#delLibStk').addEventListener('click', () => {
     if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id);
   });
