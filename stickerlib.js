@@ -385,6 +385,13 @@ function applyStkZoom() {
   }
 }
 function resetStkZoom() { stkZoomView.scale = 1; stkZoomView.tx = 0; stkZoomView.ty = 0; applyStkZoom(); }
+function openCanvasZoom(src, w, h) {
+  stkZoomRec = { w: w || src.width, h: h || src.height };
+  $('#stkZoom').hidden = false;
+  resetStkZoom();
+  setStkZoomBg('checker');
+  requestAnimationFrame(() => { drawStkZoom(src); resetStkZoom(); });
+}
 async function openStkZoom(rec) {
   stkZoomRec = rec;
   $('#stkZoom').hidden = false;

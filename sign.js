@@ -268,20 +268,20 @@ function renderSigs() {
   for (const s of sig.list) {
     const card = document.createElement('div');
     card.className = 'sigcard';
-    // 點預覽也可以編輯
+    const isImg = s.kind === 'img';
+    // 手畫簽名點卡片或「編輯」進入畫筆編輯；照片匯入簽名改為僅供預覽（支援放大縮小檢查）
     const pv = document.createElement('button');
-    pv.className = 'sigpv'; pv.setAttribute('aria-label', '編輯這個簽名');
+    pv.className = 'sigpv'; pv.setAttribute('aria-label', isImg ? '預覽這個簽名' : '編輯這個簽名');
     const pc = sigFit(s, Math.round(160 * dpr), Math.round(100 * dpr), SIG_INK);
     pc.style.opacity = String((s.opacity || 100) / 100);
     pv.appendChild(pc);
-    const isImg = s.kind === 'img';
-    pv.addEventListener('click', () => { if (isImg) toast('照片匯入的簽名不能用畫筆修改'); else openDraw('home', s); });
+    pv.addEventListener('click', () => { if (isImg) openSigPreview(s); else openDraw('home', s); });
     card.appendChild(pv);
     const acts = document.createElement('div');
     acts.className = 'sigacts';
-    const ed = document.createElement('button'); ed.textContent = '編輯';
-    ed.disabled = isImg;   // 照片匯入的：沒有筆畫可以改
-    ed.addEventListener('click', () => openDraw('home', s));
+    const ed = document.createElement('button');
+    ed.textContent = isImg ? '預覽' : '編輯';
+    ed.addEventListener('click', () => { if (isImg) openSigPreview(s); else openDraw('home', s); });
     const ex = document.createElement('button'); ex.textContent = '匯出';
     ex.addEventListener('click', () => exportSigs([s]));
     const del = document.createElement('button'); del.className = 'del'; del.textContent = '刪除';
@@ -290,6 +290,25 @@ function renderSigs() {
     card.appendChild(acts);
     grid.appendChild(card);
   }
+}
+async function openSigPreview(s) {
+  if (typeof openCanvasZoom !== 'function') return;
+  const e = sigImg(s);
+  if (!e.ready) {
+    await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => { e.img = img; e.ready = true; resolve(); };
+      img.onerror = reject;
+      img.src = s.img;
+    }).catch(() => {});
+  }
+  if (!e.ready || !e.img.naturalWidth) { toast('簽名載入中，請稍後再試'); return; }
+  const w = e.img.naturalWidth, h = e.img.naturalHeight;
+  const cv = makeCanvas(w, h);
+  const ctx = cv.getContext('2d');
+  ctx.globalAlpha = (s.opacity || 100) / 100;
+  ctx.drawImage(e.img, 0, 0, w, h);
+  openCanvasZoom(cv, w, h);
 }
 async function deleteSig(s) {
   if (!await ask({ t: '刪除這個簽名？', d: '已經放到照片或影片上的不會受影響。', ok: '刪除', danger: true })) return;
@@ -422,7 +441,27 @@ const pad = $('#pad');
 // 座標用「畫紙單位」：寬固定 1000，高照畫紙的比例（draw.ph），不是螢幕像素；手機大小不同也是同一套座標。
 const PAPER_W = 1000;
 const PEN_UNIT = 2.5;   // 粗細滑桿 1 格 = 畫紙 2.5 單位
-const draw = { strokes: [], redo: [], cur: null, w: 6, op: loadDrawOpacity(), dpr: 1, k: 1, ph: 1600, editing: null, start: '[]' };
+const draw = { strokes: [], redo: [], cur: null, w: 6, op: loadDrawOpacity(), dpr: 1, k: 1, ph: 1600, editing: null, start: '[]', view: { scale: 1, tx: 0, ty: 0 } };
+function applyPadZoom() {
+  const paper = $('#paper');
+  if (!paper) return;
+  draw.view.scale = clamp(draw.view.scale, 1, 5);
+  if (draw.view.scale <= 1.02) {
+    draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0;
+  } else {
+    const maxX = Math.max(0, paper.clientWidth * (draw.view.scale - 1) / 2);
+    const maxY = Math.max(0, paper.clientHeight * (draw.view.scale - 1) / 2);
+    draw.view.tx = clamp(draw.view.tx, -maxX, maxX);
+    draw.view.ty = clamp(draw.view.ty, -maxY, maxY);
+  }
+  pad.style.transform = `translate3d(${draw.view.tx.toFixed(1)}px, ${draw.view.ty.toFixed(1)}px, 0) scale(${draw.view.scale.toFixed(3)})`;
+  const btn = $('#padZoomReset');
+  if (btn) {
+    btn.hidden = draw.view.scale <= 1.04;
+    if (!btn.hidden) btn.textContent = `${draw.view.scale.toFixed(1)}× 還原`;
+  }
+}
+function resetPadZoom() { draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0; applyPadZoom(); }
 function loadDrawOpacity() { try { return clamp(+localStorage.getItem(DRAW_OP_KEY) || 100, 10, 100); } catch (e) { return 100; } }
 // 筆跡的外框（含筆的粗細）
 function strokesBox(list) {
@@ -495,6 +534,7 @@ function openDraw(back, old) {
   draw.startOp = draw.op;
   draw.strokes = []; draw.redo = []; draw.cur = null;
   draw.start = '[]';
+  resetPadZoom();
   $('#drawTitle').textContent = old ? '編輯簽名' : '畫簽名';
   showPage('draw');
   renderDraw();
@@ -505,7 +545,7 @@ function openDraw(back, old) {
   });
 }
 const drawChanged = () => JSON.stringify(draw.strokes) !== draw.start || draw.op !== draw.startOp;
-function leaveDraw() { draw.editing = null; if (sig.back === 'editor') showPage('main'); else openSigs(); }
+function leaveDraw() { draw.editing = null; resetPadZoom(); if (sig.back === 'editor') showPage('main'); else openSigs(); }
 async function cancelDraw() {
   if (drawChanged() && draw.strokes.length && !await ask(draw.editing
     ? { t: '不存這次的修改？', d: '會保留原本的簽名。', ok: '不存了', danger: true, cancel: '繼續改' }
@@ -533,21 +573,58 @@ function addPadPoint(e) {
   const n = a.length / 3;
   if (n >= 2) { const x = padCtx(); inkStyle(x, SIG_INK); strokePiece(x, a, n - 2, 1); }
 }
+const padPtrs = new Map();
+let padPinch = null;
+function padMidRel(a, b) {
+  const pr = $('#paper').getBoundingClientRect();
+  return { x: (a.x + b.x) / 2 - (pr.left + pr.width / 2), y: (a.y + b.y) / 2 - (pr.top + pr.height / 2) };
+}
 pad.addEventListener('pointerdown', e => {
-  if (draw.cur) return;   // 已經有一根手指在畫，第二根不理
   e.preventDefault();
   if (padSizeWrong()) sizePad();
   try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+  padPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (padPtrs.size === 2) {
+    // 第二指放下 → 切到兩指縮放／平移模式，並取消剛落下的第一指未完成筆跡（避免留下誤觸黑點）
+    if (draw.cur) { draw.cur = null; redrawPad(); }
+    const [a, b] = [...padPtrs.values()];
+    padPinch = {
+      d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)),
+      m0: padMidRel(a, b),
+      s0: draw.view.scale, tx0: draw.view.tx, ty0: draw.view.ty,
+    };
+    return;
+  }
+  if (padPinch || padPtrs.size > 1 || draw.cur) return;
   draw.cur = { id: e.pointerId, a: [], t: e.timeStamp, v: 0, w: null, pen: e.pointerType === 'pen' };
   addPadPoint(e);
 });
 pad.addEventListener('pointermove', e => {
-  if (!draw.cur || e.pointerId !== draw.cur.id) return;
+  if (!padPtrs.has(e.pointerId)) return;
   e.preventDefault();
+  padPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (padPinch && padPtrs.size >= 2) {
+    const [a, b] = [...padPtrs.values()];
+    const dist = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+    const ns = clamp(padPinch.s0 * (dist / padPinch.d0), 1, 5);
+    const m = padMidRel(a, b);
+    const ratio = ns / padPinch.s0;
+    draw.view.scale = ns;
+    draw.view.tx = m.x - (padPinch.m0.x - padPinch.tx0) * ratio;
+    draw.view.ty = m.y - (padPinch.m0.y - padPinch.ty0) * ratio;
+    applyPadZoom();
+    return;
+  }
+  if (!draw.cur || e.pointerId !== draw.cur.id) return;
   const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const ev of (list.length ? list : [e])) addPadPoint(ev);
 });
 function endPadStroke(e) {
+  padPtrs.delete(e.pointerId);
+  if (padPinch) {
+    if (padPtrs.size === 0) padPinch = null;
+    return;
+  }
   if (!draw.cur || e.pointerId !== draw.cur.id) return;
   const a = draw.cur.a;
   draw.cur = null;
@@ -563,8 +640,11 @@ function endPadStroke(e) {
 pad.addEventListener('pointerup', endPadStroke);
 pad.addEventListener('pointercancel', endPadStroke);
 pad.addEventListener('lostpointercapture', endPadStroke);
+const padZoomBtn = $('#padZoomReset');
+if (padZoomBtn) padZoomBtn.addEventListener('click', resetPadZoom);
 // 手機轉向時 iPhone 有時候不會送「手指放開」：把畫到一半的那筆收起來，不然會一直卡著
 function finishStuckStroke() {
+  padPtrs.clear(); padPinch = null;
   if (!draw.cur) return;
   const id = draw.cur.id;
   try { pad.releasePointerCapture(id); } catch (err) {}
