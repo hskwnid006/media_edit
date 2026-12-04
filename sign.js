@@ -257,7 +257,7 @@ function closeSigs() { showPage('main'); }
 /* ---------- 我的簽名（清單） ---------- */
 function renderSigs() {
   const n = sig.list.length;
-  $('#sigsLbl').textContent = `My Signatures · ${String(n).padStart(2, '0')}`;
+  $('#sigsLbl').textContent = `My Signatures · ${String(n).padStart(2, '0')} / ${SIG_MAX}`;
   $('#sigsLead').hidden = n > 0;
   $('#sigExportAll').disabled = !n;   // 沒有簽名時灰的、不能按
   $('#sigNew').disabled = n >= SIG_MAX;
