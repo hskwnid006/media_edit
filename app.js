@@ -445,7 +445,16 @@ function freeItem(it) {
   if (it.kind === 'video') freeVideo(it);
 }
 
-function removeItem(id) {
+async function removeItem(id) {
+  if (state.busy) return;
+  const idx = state.items.findIndex(it => it.id === id);
+  if (idx < 0) return;
+  const target = state.items[idx];
+  if (hasContent(target)) {
+    const noun = target.kind === 'video' ? '影片' : '照片';
+    const u = unitOne(target);
+    if (!await ask({ t: `刪除這${u}${noun}？`, d: `這${u}${noun}已經有編輯內容，刪除後不會保留。`, ok: '刪除', danger: true })) return;
+  }
   const i = state.items.findIndex(it => it.id === id);
   if (i < 0) return;
   const [it] = state.items.splice(i, 1);
