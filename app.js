@@ -663,6 +663,9 @@ function renderInner() {
   const okItems = state.items.filter(it => !it.error);
   if (!has) return;
   $('#counter').textContent = blank ? '0 / 0' : `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
+  // 分頁（即使還沒選照片也要同步，確保從首頁進編輯頁永遠先顯示「文字」）
+  document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });
   if (!state.items.length) {
     if (controlsFor !== null) { controlsFor = null; loadControls(); }
     $('#text').value = '';
@@ -683,9 +686,6 @@ function renderInner() {
   renderThumbs();
   drawPreview();
   syncTimeline();
-  // 分頁
-  document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
-  document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });
   // 圖片
   const selSticker = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && !s.sig && !s.isLib));
   $('#delSticker').hidden = !selSticker || state.busy;

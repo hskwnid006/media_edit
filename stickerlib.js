@@ -309,7 +309,7 @@ function renderStkTab(cur) {
   }
   $('#stkTabPaste').disabled = state.busy || !cur || !cur.prev;
   $('#delLibStk').hidden = !selSt || state.busy;
-  $('#stkTabHint').hidden = stkLib.list.length > 0;
+  $('#stkTabHint').hidden = !!(selSt && !state.busy);
 }
 
 function openStksPage(from = 'home') {
@@ -321,13 +321,34 @@ function openStksPage(from = 'home') {
 }
 
 let stkZoomRec = null;
+const stkZoomView = { scale: 1, tx: 0, ty: 0 };
+function applyStkZoom() {
+  const st = $('#stkZoomStage'), cv = $('#stkZoomCv');
+  if (!st || !cv) return;
+  stkZoomView.scale = clamp(stkZoomView.scale, 1, 6);
+  if (stkZoomView.scale <= 1.01) {
+    stkZoomView.scale = 1; stkZoomView.tx = 0; stkZoomView.ty = 0;
+  } else {
+    const maxX = Math.max(40, (cv.offsetWidth * stkZoomView.scale - st.clientWidth) / 2 + 40);
+    const maxY = Math.max(40, (cv.offsetHeight * stkZoomView.scale - st.clientHeight) / 2 + 40);
+    stkZoomView.tx = clamp(stkZoomView.tx, -maxX, maxX);
+    stkZoomView.ty = clamp(stkZoomView.ty, -maxY, maxY);
+  }
+  cv.style.transform = `translate3d(${stkZoomView.tx.toFixed(1)}px, ${stkZoomView.ty.toFixed(1)}px, 0) scale(${stkZoomView.scale.toFixed(3)})`;
+  if (stkZoomRec) {
+    $('#stkZoomMeta').textContent = stkZoomView.scale > 1.04
+      ? `${stkZoomRec.w} × ${stkZoomRec.h} · ${stkZoomView.scale.toFixed(1)}×`
+      : `${stkZoomRec.w} × ${stkZoomRec.h}`;
+  }
+}
+function resetStkZoom() { stkZoomView.scale = 1; stkZoomView.tx = 0; stkZoomView.ty = 0; applyStkZoom(); }
 async function openStkZoom(rec) {
   stkZoomRec = rec;
   $('#stkZoom').hidden = false;
-  $('#stkZoomMeta').textContent = `${rec.w} × ${rec.h}`;
+  resetStkZoom();
   setStkZoomBg('checker');
   const src = await stkEnsureCanvas(rec);
-  requestAnimationFrame(() => drawStkZoom(src));
+  requestAnimationFrame(() => { drawStkZoom(src); resetStkZoom(); });
 }
 function drawStkZoom(src) {
   const st = $('#stkZoomStage'), cv = $('#stkZoomCv');
@@ -350,7 +371,91 @@ function setStkZoomBg(mode) {
   st.classList.toggle('bg-light', mode === 'light');
   document.querySelectorAll('#stkZoomBg .chip').forEach(b => b.classList.toggle('on', b.dataset.bg === mode));
 }
-function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; }
+function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; resetStkZoom(); }
+
+// 貼紙預覽區的兩指縮放、單指拖曳移動、雙擊放大／還原（只做檢視，不改變貼紙本身尺寸）
+function bindStkZoomGestures() {
+  const st = $('#stkZoomStage');
+  const pts = new Map();
+  let mode = null, pan = null, pinch = null, lastTap = 0;
+  const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mid2 = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  st.addEventListener('pointerdown', e => {
+    try { st.setPointerCapture(e.pointerId); } catch (err) {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      mode = 'pan';
+      pan = { x0: e.clientX, y0: e.clientY, tx0: stkZoomView.tx, ty0: stkZoomView.ty, moved: false };
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      mode = 'pinch';
+      pinch = { d0: Math.max(10, dist2(a, b)), m0: mid2(a, b), s0: stkZoomView.scale, tx0: stkZoomView.tx, ty0: stkZoomView.ty };
+    }
+  });
+  st.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const d = dist2(a, b), m = mid2(a, b);
+      const r = st.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const ns = clamp(pinch.s0 * (d / pinch.d0), 1, 6);
+      const ratio = ns / pinch.s0;
+      stkZoomView.scale = ns;
+      stkZoomView.tx = (m.x - cx) - ((pinch.m0.x - cx) - pinch.tx0) * ratio;
+      stkZoomView.ty = (m.y - cy) - ((pinch.m0.y - cy) - pinch.ty0) * ratio;
+      applyStkZoom();
+    } else if (mode === 'pan' && pts.size === 1 && pan) {
+      const dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+      if (Math.hypot(dx, dy) > 6) pan.moved = true;
+      if (stkZoomView.scale > 1.01) {
+        stkZoomView.tx = pan.tx0 + dx;
+        stkZoomView.ty = pan.ty0 + dy;
+        applyStkZoom();
+      }
+    }
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pts.size === 0) {
+      if (mode === 'pan' && pan && !pan.moved) {
+        const now = Date.now();
+        if (now - lastTap < 320) {
+          lastTap = 0;
+          if (stkZoomView.scale > 1.05) {
+            resetStkZoom();
+          } else {
+            const r = st.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            stkZoomView.scale = 2.5;
+            stkZoomView.tx = (cx - e.clientX) * 1.5;
+            stkZoomView.ty = (cy - e.clientY) * 1.5;
+            applyStkZoom();
+          }
+        } else {
+          lastTap = now;
+        }
+      }
+      mode = null; pan = null; pinch = null;
+    } else if (pts.size === 1) {
+      const [p] = [...pts.values()];
+      mode = 'pan';
+      pan = { x0: p.x, y0: p.y, tx0: stkZoomView.tx, ty0: stkZoomView.ty, moved: true };
+      pinch = null;
+    }
+  };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', end);
+  st.addEventListener('wheel', e => {
+    e.preventDefault();
+    const ns = clamp(stkZoomView.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 1, 6);
+    const r = st.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const ratio = ns / stkZoomView.scale;
+    stkZoomView.tx = (e.clientX - cx) - ((e.clientX - cx) - stkZoomView.tx) * ratio;
+    stkZoomView.ty = (e.clientY - cy) - ((e.clientY - cy) - stkZoomView.ty) * ratio;
+    stkZoomView.scale = ns;
+    applyStkZoom();
+  }, { passive: false });
+}
 
 (() => {
   $('#stksBack').innerHTML = IC_SIG.back;
@@ -358,7 +463,8 @@ function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; }
   $('#stkBtn').addEventListener('click', () => openStksPage('home'));
   $('#stksBack').addEventListener('click', () => { closeStkZoom(); showPage('main'); });
   $('#stkZoomClose').addEventListener('click', closeStkZoom);
-  $('#stkZoomStage').addEventListener('click', closeStkZoom);
+  $('#stkZoomMeta').addEventListener('click', resetStkZoom);
+  bindStkZoomGestures();
   document.querySelectorAll('#stkZoomBg .chip').forEach(b => b.addEventListener('click', () => setStkZoomBg(b.dataset.bg)));
   $('#stkImport').addEventListener('click', () => { if (!stkLib.busy) $('#stkFile').click(); });
   $('#stkFile').addEventListener('change', async e => {
@@ -374,4 +480,4 @@ function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; }
   stkLoadAll();
 })();
 
-window.__stk = { stkLib, stkLoadAll, stkAddBlobs, stkPaste, stkImportFiles, stkRemove, addStkToItem, openStksPage, renderStksPage, renderStkTab };
+window.__stk = { stkLib, stkLoadAll, stkAddBlobs, stkPaste, stkImportFiles, stkRemove, addStkToItem, openStksPage, renderStksPage, renderStkTab, stkZoomView, applyStkZoom, resetStkZoom };
