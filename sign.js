@@ -445,20 +445,20 @@ const draw = { strokes: [], redo: [], cur: null, w: 6, op: loadDrawOpacity(), dp
 function applyPadZoom() {
   const paper = $('#paper');
   if (!paper) return;
-  draw.view.scale = clamp(draw.view.scale, 1, 5);
-  if (draw.view.scale <= 1.02) {
+  draw.view.scale = clamp(draw.view.scale, 1, 6);
+  if (draw.view.scale <= 1.01) {
     draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0;
   } else {
-    const maxX = Math.max(0, paper.clientWidth * (draw.view.scale - 1) / 2);
-    const maxY = Math.max(0, paper.clientHeight * (draw.view.scale - 1) / 2);
+    const maxX = Math.max(40, (paper.clientWidth * draw.view.scale - paper.clientWidth) / 2 + 40);
+    const maxY = Math.max(40, (paper.clientHeight * draw.view.scale - paper.clientHeight) / 2 + 40);
     draw.view.tx = clamp(draw.view.tx, -maxX, maxX);
     draw.view.ty = clamp(draw.view.ty, -maxY, maxY);
   }
   pad.style.transform = `translate3d(${draw.view.tx.toFixed(1)}px, ${draw.view.ty.toFixed(1)}px, 0) scale(${draw.view.scale.toFixed(3)})`;
-  const btn = $('#padZoomReset');
-  if (btn) {
-    btn.hidden = draw.view.scale <= 1.04;
-    if (!btn.hidden) btn.textContent = `${draw.view.scale.toFixed(1)}× 還原`;
+  const title = $('#drawTitle');
+  if (title) {
+    const base = draw.editing ? '編輯簽名' : '畫簽名';
+    title.textContent = draw.view.scale > 1.04 ? `${base} · ${draw.view.scale.toFixed(1)}×` : base;
   }
 }
 function resetPadZoom() { draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0; applyPadZoom(); }
@@ -606,7 +606,7 @@ pad.addEventListener('pointermove', e => {
   if (padPinch && padPtrs.size >= 2) {
     const [a, b] = [...padPtrs.values()];
     const dist = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
-    const ns = clamp(padPinch.s0 * (dist / padPinch.d0), 1, 5);
+    const ns = clamp(padPinch.s0 * (dist / padPinch.d0), 1, 6);
     const m = padMidRel(a, b);
     const ratio = ns / padPinch.s0;
     draw.view.scale = ns;
@@ -640,8 +640,7 @@ function endPadStroke(e) {
 pad.addEventListener('pointerup', endPadStroke);
 pad.addEventListener('pointercancel', endPadStroke);
 pad.addEventListener('lostpointercapture', endPadStroke);
-const padZoomBtn = $('#padZoomReset');
-if (padZoomBtn) padZoomBtn.addEventListener('click', resetPadZoom);
+$('#drawTitle').addEventListener('click', () => { if (draw.view.scale > 1.01) resetPadZoom(); });
 // 手機轉向時 iPhone 有時候不會送「手指放開」：把畫到一半的那筆收起來，不然會一直卡著
 function finishStuckStroke() {
   padPtrs.clear(); padPinch = null;

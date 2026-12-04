@@ -674,6 +674,9 @@ function renderInner() {
   document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
+  const curForZoom = state.items[state.cur];
+  const curZoomId = curForZoom ? curForZoom.id : null;
+  if (curZoomId !== stageZoomItemId) { stageZoomItemId = curZoomId; resetStageZoom(); }
   if (!has) return;
   $('#counter').textContent = blank ? '0 / 0' : `${Math.min(state.cur + 1, Math.max(1, state.items.length))} / ${state.items.length + state.loading}`;
   // 分頁（即使還沒選照片也要同步，確保從首頁進編輯頁永遠先顯示「文字」）
@@ -1005,14 +1008,44 @@ let gesture = null;
 
 function canvasPoint(e) {
   const r = cv.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+  return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height, cx: e.clientX, cy: e.clientY };
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const distC = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
 const ROT_SNAP = 4 * Math.PI / 180;
 function snapRot(a) {
   const q = Math.PI / 2, n = Math.round(a / q);
   return Math.abs(a - n * q) < ROT_SNAP ? n * q : a;   // 接近 0°／90°／180° 時自動對齊
 }
+
+// 編輯照片／影片畫布縮放（與預覽頁一致：兩指 1×～6× 縮放、放大後單指拖曳移動、雙擊放大／還原；不影響實際輸出尺寸）
+const stageView = { scale: 1, tx: 0, ty: 0 };
+let stageZoomItemId = null, stageLastTap = 0;
+function applyStageZoom() {
+  const st = $('#stage');
+  if (!st) return;
+  stageView.scale = clamp(stageView.scale, 1, 6);
+  if (stageView.scale <= 1.01) {
+    stageView.scale = 1; stageView.tx = 0; stageView.ty = 0;
+  } else {
+    const maxX = Math.max(40, (cv.offsetWidth * stageView.scale - st.clientWidth) / 2 + 40);
+    const maxY = Math.max(40, (cv.offsetHeight * stageView.scale - st.clientHeight) / 2 + 40);
+    stageView.tx = clamp(stageView.tx, -maxX, maxX);
+    stageView.ty = clamp(stageView.ty, -maxY, maxY);
+  }
+  cv.style.transform = `translate3d(${stageView.tx.toFixed(1)}px, ${stageView.ty.toFixed(1)}px, 0) scale(${stageView.scale.toFixed(3)})`;
+  const meta = $('#stageZoomMeta');
+  if (meta) {
+    meta.hidden = stageView.scale <= 1.04;
+    if (!meta.hidden) meta.textContent = `${stageView.scale.toFixed(1)}×`;
+  }
+}
+function resetStageZoom() { stageView.scale = 1; stageView.tx = 0; stageView.ty = 0; applyStageZoom(); }
+function stageMidRel(a, b) {
+  const sr = $('#stage').getBoundingClientRect();
+  return { x: (a.cx + b.cx) / 2 - (sr.left + sr.width / 2), y: (a.cy + b.cy) / 2 - (sr.top + sr.height / 2) };
+}
+$('#stageZoomMeta').addEventListener('click', resetStageZoom);
 
 function changed() {
   const it = state.items[state.cur];
@@ -1030,7 +1063,16 @@ function startPinch(it) {
     const s = [...it.stickers].reverse().find(s => hitSticker(s, mid, W, H, 20 * cssScale()));
     if (s) target = state.sel = { type: 'sticker', id: s.id };
   }
-  if (!target) { gesture = null; return; }
+  if (!target) {
+    // 沒有選中文字／貼圖：兩指改為縮放與平移整個照片／影片畫面（跟預覽頁一致）
+    gesture = {
+      mode: 'stage-pinch',
+      d0: Math.max(10, distC(p1, p2)),
+      m0: stageMidRel(p1, p2),
+      s0: stageView.scale, tx0: stageView.tx, ty0: stageView.ty,
+    };
+    return;
+  }
   const g = { mode: 'pinch', target, d0: dist(p1, p2), a0: Math.atan2(p2.y - p1.y, p2.x - p1.x), m0: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, changed: false };
   if (target.type === 'sticker') {
     const s = it.stickers.find(x => x.id === target.id);
@@ -1061,8 +1103,8 @@ let touchEditing = false;
 cv.addEventListener('touchstart', e => {
   const t = e.touches[e.touches.length - 1];
   const p = canvasPoint(t);
-  if (e.touches.length === 1) touchEditing = hitAnything(p);
-  else if (state.sel) touchEditing = true;   // 第二根手指：有選中東西就是兩指縮放
+  if (e.touches.length === 1) touchEditing = hitAnything(p) || stageView.scale > 1.01;
+  else touchEditing = true;   // 兩指一律擋掉系統頁面縮放，交給物件或畫布縮放
   if (touchEditing) e.preventDefault();
 }, { passive: false });
 cv.addEventListener('touchmove', e => { if (touchEditing) e.preventDefault(); }, { passive: false });
@@ -1116,9 +1158,14 @@ cv.addEventListener('pointerdown', e => {
       return;
     }
   }
-  // 4. 點到空白：取消選取
-  gesture = null;
+  // 4. 點到空白：取消選取；放大狀態下單指拖曳可移動畫面，雙擊可放大／還原
+  const hadSel = !!state.sel;
   if (state.sel) { state.sel = null; render(); }
+  if (stageView.scale > 1.01) {
+    gesture = { mode: 'stage-pan', x0: e.clientX, y0: e.clientY, tx0: stageView.tx, ty0: stageView.ty, moved: false, hadSel };
+  } else {
+    gesture = { mode: 'stage-tap', x0: e.clientX, y0: e.clientY, moved: false, hadSel };
+  }
 });
 
 cv.addEventListener('pointermove', e => {
@@ -1127,6 +1174,31 @@ cv.addEventListener('pointermove', e => {
   pointers.set(e.pointerId, p);
   if (!gesture) return;
   e.preventDefault();
+  if (gesture.mode === 'stage-pinch') {
+    if (pointers.size < 2) return;
+    const [p1, p2] = [...pointers.values()];
+    const g = gesture;
+    const ns = clamp(g.s0 * (Math.max(10, distC(p1, p2)) / g.d0), 1, 6);
+    const m = stageMidRel(p1, p2);
+    const ratio = ns / g.s0;
+    stageView.scale = ns;
+    stageView.tx = m.x - (g.m0.x - g.tx0) * ratio;
+    stageView.ty = m.y - (g.m0.y - g.ty0) * ratio;
+    applyStageZoom();
+    return;
+  }
+  if (gesture.mode === 'stage-pan') {
+    const dx = e.clientX - gesture.x0, dy = e.clientY - gesture.y0;
+    if (Math.hypot(dx, dy) > 4) gesture.moved = true;
+    stageView.tx = gesture.tx0 + dx;
+    stageView.ty = gesture.ty0 + dy;
+    applyStageZoom();
+    return;
+  }
+  if (gesture.mode === 'stage-tap') {
+    if (Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > 6) gesture.moved = true;
+    return;
+  }
   const W = cv.width, H = cv.height;
   if (gesture.mode === 'pinch') {
     if (pointers.size < 2) return;
@@ -1171,12 +1243,20 @@ cv.addEventListener('pointermove', e => {
 function endPointer(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
-  if (gesture && gesture.mode === 'pinch' && pointers.size === 1) { gesture.done = true; }
+  if (gesture && (gesture.mode === 'pinch' || gesture.mode === 'stage-pinch') && pointers.size === 1) { gesture.done = true; }
   if (pointers.size === 0) {
     const g = gesture;
     gesture = null;
     if (g && g.changed) { saveSettings(); invalidate(); render(); }
     else if (g && g.mode === 'move' && g.target === 'sticker' && g.tapToCycle && !g.moved) cycleShape(g.s);
+    else if (g && (g.mode === 'stage-tap' || g.mode === 'stage-pan') && !g.moved && !g.hadSel) {
+      const now = Date.now();
+      if (now - stageLastTap < 300) {
+        stageLastTap = 0;
+        if (stageView.scale > 1.05) resetStageZoom();
+        else { stageView.scale = 2.5; stageView.tx = 0; stageView.ty = 0; applyStageZoom(); }
+      } else stageLastTap = now;
+    }
   }
 }
 cv.addEventListener('pointerup', endPointer);
@@ -1513,7 +1593,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, enterEditor, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape,
+  setStripPixels: n => { STRIP = n; }, enterEditor, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape, stageView, resetStageZoom,
 };
 
 /* ---------- 離線與自動更新 ---------- */

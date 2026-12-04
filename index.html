@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261205_P0">
+<meta name="app-version" content="20261205_P1">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -24,7 +24,7 @@
 <body>
 <!-- 還沒選照片 -->
 <section id="empty" class="empty">
-  <p class="lbl" id="homeVer">Media Edit · 20261205_P0</p>
+  <p class="lbl" id="homeVer">Media Edit · 20261205_P1</p>
   <h1>媒體編輯</h1>
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
   <button class="primary" id="pick">編輯照片或影片</button>
@@ -54,6 +54,7 @@
       <button class="pill icon" id="backCol" aria-label="返回拼貼" hidden></button>
       <button class="pill icon" id="home" aria-label="首頁"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.8V20h12V9.8"/><path d="M10 20v-5.5h4V20"/></svg></button>
     </div>
+    <button class="zoommeta mono" id="stageZoomMeta" hidden aria-label="還原畫面縮放"></button>
     <!-- 清除：只拿掉這張的文字、簽名和圖片（照片還在） -->
     <button class="pill" id="clear">清除</button>
   </div>
@@ -191,7 +192,6 @@
   <div class="padwrap" id="padWrap">
     <div class="paper" id="paper">
       <canvas id="pad" aria-label="用手指在這裡簽名"></canvas>
-      <button class="padzoom mono" id="padZoomReset" hidden aria-label="還原畫紙縮放">1.0× 還原</button>
     </div>
   </div>
   <div class="padtools">
