@@ -242,7 +242,7 @@ function renderStksPage() {
   const grid = $('#stkGrid'), empty = $('#stkEmpty');
   if (!grid) return;
   const n = stkLib.list.length;
-  $('#stksLbl').textContent = `My Stickers · ${String(n).padStart(2, '0')}`;
+  $('#stksLbl').textContent = `My Stickers · ${String(n).padStart(2, '0')} / ${STK_MAX}`;
   empty.hidden = n > 0;
   grid.textContent = '';
   const dpr = Math.min(3, window.devicePixelRatio || 1);
