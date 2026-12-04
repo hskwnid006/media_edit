@@ -127,19 +127,27 @@ async function stkNormalizeBlob(inputBlob) {
 async function stkAddBlobs(blobs, autoPlace) {
   if (!blobs || !blobs.length || stkLib.busy) return 0;
   stkLib.busy = true;
-  let added = 0, noAlpha = 0, lastRec = null;
+  let added = 0, cancelled = 0, lastRec = null;
   try {
     for (const b of blobs) {
       if (stkLib.list.length >= STK_MAX) { toast(`最多存 ${STK_MAX} 張貼紙`); break; }
       try {
         const res = await stkNormalizeBlob(b);
+        if (!res.hasAlpha) {
+          const ok = await ask({
+            t: '這張沒有透明背景',
+            d: '這看起來是整張照片，不是去背好的摳圖。確定要存成貼紙嗎？',
+            ok: '仍然存入',
+            cancel: '取消',
+          });
+          if (!ok) { freeCanvas(res.canvas); cancelled++; continue; }
+        }
         const rec = { id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, created: Date.now(), w: res.w, h: res.h, blob: res.blob };
         await stkPutDB(rec);
         stkLib.canvases[rec.id] = res.canvas;
         stkLib.list.unshift(rec);
         lastRec = rec;
         added++;
-        if (!res.hasAlpha) noAlpha++;
       } catch (e) {}
     }
     if (added && typeof requestPersist === 'function') requestPersist();
@@ -147,9 +155,8 @@ async function stkAddBlobs(blobs, autoPlace) {
     renderStkTab(state.items[state.cur]);
     if (autoPlace && lastRec) await addStkToItem(lastRec);
     if (added) {
-      if (noAlpha && added === 1) toast('已存入貼紙（這張沒有透明背景，若要人物去背請在照片長按「拷貝」再點「貼上」）', 4800);
-      else toastDone(added === 1 ? '已存入貼紙' : `已存入 ${added} 張貼紙`);
-    } else {
+      toastDone(added === 1 ? '已存入貼紙' : `已存入 ${added} 張貼紙`);
+    } else if (!cancelled) {
       toast('無法讀取這張圖片');
     }
   } finally {

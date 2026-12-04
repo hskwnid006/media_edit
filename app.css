@@ -158,8 +158,15 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 #sigOpts.off{opacity:.35}
 
 /* 套用 */
-.panel[data-panel=apply] > .desc{margin-top:16px}
+.panel[data-panel=apply]{padding:2px 0 6px}
+.panel[data-panel=apply] > .desc{margin:10px 0 10px}
 .desc{margin:8px 0 14px;color:var(--s400);font-size:14px;line-height:1.55}
+/* 貼紙分頁：緊湊排法，讓貼紙列＋貼上按鈕＋完成編輯剛好放進一般高度，不裁切、不用捲動 */
+.panel[data-panel=stk]{padding:0 0 2px}
+.panel[data-panel=stk] .siglist{padding:10px 22px 2px}
+.panel[data-panel=stk] .imgrow{padding:8px 0 2px}
+.panel[data-panel=stk] .imgrow .primary,.panel[data-panel=stk] .imgrow .outline{min-height:40px}
+.panel[data-panel=stk] .desc{margin:4px 0 2px;font-size:12.5px;line-height:1.4}
 .applybtns{display:flex;gap:10px}
 .applybtns .primary{flex:1}
 .outline.wide{flex:1}
