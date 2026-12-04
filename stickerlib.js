@@ -206,13 +206,21 @@ async function stkPaste(autoPlace = false) {
   try {
     const items = await navigator.clipboard.read();
     const blobs = [];
+    let hasText = false;
     for (const ci of items) {
       const pngType = ci.types.find(t => t === 'image/png');
       const imgType = pngType || ci.types.find(t => t.startsWith('image/'));
       if (imgType) blobs.push(await ci.getType(imgType));
+      else if (ci.types.some(t => t.startsWith('text/'))) hasText = true;
     }
     if (!blobs.length) {
-      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存影像」，再按右上角「匯入」', 5200);
+      if (hasText) {
+        toast('剪貼簿裡目前是文字，請先複製圖片再貼上', 3600);
+      } else if (!items.length) {
+        toast('剪貼簿裡沒有圖片，請先在「照片」長按人物按「拷貝」', 3600);
+      } else {
+        toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存影像」，再按右上角「匯入」', 5200);
+      }
       return;
     }
     await stkAddBlobs(blobs, autoPlace);
