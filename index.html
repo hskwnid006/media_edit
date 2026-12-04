@@ -31,6 +31,7 @@
   <button class="outline" id="sigBtn">設計簽名</button>
   <button class="outline" id="colBtn">照片拼貼</button>
   <button class="outline" id="cutBtn">簽名去背</button>
+  <button class="outline" id="stkBtn">貼紙</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
@@ -68,6 +69,7 @@
         <button class="tab on" data-tab="text" role="tab">文字</button>
         <button class="tab" data-tab="sig" role="tab">簽名</button>
         <button class="tab" data-tab="img" role="tab">圖片</button>
+        <button class="tab" data-tab="stk" role="tab">貼紙</button>
         <button class="tab" data-tab="apply" role="tab">套用</button>
         <span class="cnt mono" id="counter" aria-label="第幾張">1 / 1</span>
       </div>
@@ -112,6 +114,16 @@
         </div>
         <p class="lbl" id="stickCount">Images · 0</p>
         <div class="stickers" id="stickers"></div>
+      </div>
+
+      <!-- 貼紙：第一格「＋」管理或新增，其他是已收好的貼紙，點一下貼到這張 -->
+      <div class="panel" data-panel="stk" hidden>
+        <div class="siglist" id="stkTabList"></div>
+        <div class="imgrow">
+          <button class="outline" id="stkTabPaste"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg><span>貼上貼紙</span></button>
+          <button class="outline danger" id="delLibStk" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button>
+        </div>
+        <p class="desc" id="stkTabHint">還沒有貼紙。先在 iPhone「照片」長按人物按「拷貝」，再點上面「貼上貼紙」。</p>
       </div>
 
       <!-- 套用到其他張 -->
@@ -256,11 +268,27 @@
   </div>
 </section>
 
+<!-- 貼紙庫（首頁的「貼紙」管理頁：統一收納摳好的人物或透明 PNG 貼紙） -->
+<section id="stks" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill icon" id="stksBack" aria-label="返回"></button>
+    <span class="title">貼紙</span>
+    <button class="pill solid" id="stkImport">匯入</button>
+  </div>
+  <div class="pagebody">
+    <p class="lbl" id="stksLbl">My Stickers · 00</p>
+    <p class="lead" id="stkEmpty">還沒有貼紙。<br>在 iPhone「照片」長按人物按「拷貝」，再點下方「貼上貼紙」即可收入；或按右上角「匯入」從檔案加入。</p>
+    <div class="siggrid" id="stkGrid"></div>
+  </div>
+  <div class="pagefoot"><button class="primary" id="stkPasteBtn">貼上貼紙</button></div>
+</section>
+
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 <input type="file" id="sigFile" class="vh" accept="image/*" multiple>
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
 <input type="file" id="cutFile" class="vh" accept="image/*">
+<input type="file" id="stkFile" class="vh" accept="image/*" multiple>
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
@@ -295,5 +323,6 @@
 <script src="sign.js"></script>
 <script src="collage.js"></script>
 <script src="cutout.js"></script>
+<script src="stickerlib.js"></script>
 </body>
 </html>

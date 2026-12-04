@@ -311,7 +311,7 @@ function setShape(s, shape) {
   render();
 }
 function cycleShape(s) {
-  if (s.sig) return;   // 簽名不換形狀
+  if (s.sig || s.isLib) return;   // 簽名和貼紙庫貼紙不換形狀
   const i = SHAPES.indexOf(s.shape || 'rect');
   setShape(s, SHAPES[(i + 1) % SHAPES.length]);
 }
@@ -654,6 +654,7 @@ function renderInner() {
     renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null);
     $('#delSticker').hidden = true; $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null);
     if (typeof renderSigTab === 'function') renderSigTab(null);
+    if (typeof renderStkTab === 'function') renderStkTab(null);
     renderPull(null, 0);
     if (blank) renderStageTiles();
     return;
@@ -671,12 +672,13 @@ function renderInner() {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === state.tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll('.panel').forEach(pn => { pn.hidden = pn.dataset.panel !== state.tab; });
   // 圖片
-  const selSticker = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && !s.sig));
+  const selSticker = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && !s.sig && !s.isLib));
   $('#delSticker').hidden = !selSticker || state.busy;
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
-  $('#stickCount').textContent = `Images · ${cur ? cur.stickers.filter(s => !s.sig).length : 0}`;
+  $('#stickCount').textContent = `Images · ${cur ? cur.stickers.filter(s => !s.sig && !s.isLib).length : 0}`;
   renderStickerList(cur);
   if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
+  if (typeof renderStkTab === 'function') renderStkTab(cur);   // 貼紙分頁（stickerlib.js）
   // 套用到其他張
   const others = state.items.filter(it => it !== cur && !it.error).length;
   const hasSt = !!(cur && cur.stickers.length);
@@ -769,7 +771,7 @@ function renderStickerList(cur) {
   if (!cur) return;
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   for (const st of cur.stickers) {
-    if (st.sig) continue;   // 簽名在「簽名」分頁
+    if (st.sig || st.isLib) continue;   // 簽名在「簽名」分頁、貼紙在「貼紙」分頁
     if (!st.thumb) {
       const c = makeCanvas(Math.round(54 * dpr), Math.round(54 * dpr)), x = c.getContext('2d');
       const side = Math.min(st.src.width, st.src.height);
@@ -1091,7 +1093,7 @@ cv.addEventListener('pointerdown', e => {
       const wasSelected = !!(state.sel && state.sel.type === 'sticker' && state.sel.id === s.id);
       it.stickers.splice(i, 1); it.stickers.push(s);   // 點到的移到最上面
       state.sel = { type: 'sticker', id: s.id };
-      state.tab = s.sig ? 'sig' : 'img';
+      state.tab = s.sig ? 'sig' : s.isLib ? 'stk' : 'img';
       gesture = { mode: 'move', target: 'sticker', s, start: p, offX: p.x - s.cx * W, offY: p.y - s.cy * H, moved: false, changed: false, tapToCycle: wasSelected };
       schedulePreview(); render();
       return;

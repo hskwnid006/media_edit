@@ -1,0 +1,331 @@
+'use strict';
+// 貼紙庫（IndexedDB 本機儲存，不上傳、離線可用）：
+// 專門收納在 iPhone 相簿摳好的人物／透明 PNG 貼紙，首頁「貼紙」頁統一管理，編輯頁「貼紙」分頁一鍵貼到照片或影片上。
+
+const STK_DB = 'media_edit_stickers_db';
+const STK_STORE = 'stickers';
+const STK_MAX = 60;
+const STK_MAX_SIDE = 1200;
+
+const stkLib = {
+  db: null,
+  list: [],        // [{ id, created, w, h, blob }]，最新在最前面
+  canvases: {},    // id -> decoded HTMLCanvasElement
+  thumbs: {},      // id -> 縮圖 canvas（編輯頁橫列用）
+  from: 'home',    // 'home' | 'editor'
+  ready: false,
+  busy: false,
+};
+
+function stkOpenDB() {
+  if (stkLib.db) return Promise.resolve(stkLib.db);
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(STK_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STK_STORE)) db.createObjectStore(STK_STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => { stkLib.db = req.result; resolve(stkLib.db); };
+    req.onerror = () => reject(req.error || new Error('無法開啟本機資料庫'));
+  });
+}
+
+async function stkLoadAll() {
+  try {
+    const db = await stkOpenDB();
+    const items = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STK_STORE, 'readonly');
+      const req = tx.objectStore(STK_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    items.sort((a, b) => (b.created || 0) - (a.created || 0));
+    stkLib.list = items;
+  } catch (e) {
+    stkLib.list = [];
+  }
+  stkLib.ready = true;
+  renderStksPage();
+  renderStkTab(state.items[state.cur]);
+}
+
+async function stkPutDB(rec) {
+  const db = await stkOpenDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STK_STORE, 'readwrite');
+    tx.objectStore(STK_STORE).put(rec);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('儲存失敗'));
+  });
+}
+
+async function stkDeleteDB(id) {
+  const db = await stkOpenDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STK_STORE, 'readwrite');
+    tx.objectStore(STK_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('刪除失敗'));
+  });
+}
+
+// 解碼貼紙 Blob → Canvas（帶快取）
+async function stkEnsureCanvas(rec) {
+  if (stkLib.canvases[rec.id]) return stkLib.canvases[rec.id];
+  const d = await decodeImage(rec.blob);
+  const c = makeCanvas(d.img.naturalWidth, d.img.naturalHeight);
+  ctx2d(c).drawImage(d.img, 0, 0);
+  releaseImage(d);
+  stkLib.canvases[rec.id] = c;
+  return c;
+}
+
+// 處理匯入／貼上的圖片：縮到最長邊 1200、自動裁掉四周透明空白、回傳 { blob, w, h, hasAlpha }
+async function stkNormalizeBlob(inputBlob) {
+  const d = await decodeImage(inputBlob);
+  let sw = d.img.naturalWidth, sh = d.img.naturalHeight;
+  const k = Math.min(1, STK_MAX_SIDE / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  const c = makeCanvas(w, h);
+  const ctx = ctx2d(c, 'srgb', { willReadFrequently: true });
+  ctx.drawImage(d.img, 0, 0, w, h);
+  releaseImage(d);
+
+  const im = ctx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = -1, maxY = -1, trans = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const a = im[(y * w + x) * 4 + 3];
+      if (a < 240) trans++;
+      if (a > 8) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const hasAlpha = trans / (w * h) > 0.01;
+  let outC = c;
+  if (maxX >= minX && maxY >= minY && hasAlpha) {
+    const pad = Math.round(Math.max(maxX - minX + 1, maxY - minY + 1) * 0.02);
+    const x0 = Math.max(0, minX - pad), y0 = Math.max(0, minY - pad);
+    const x1 = Math.min(w - 1, maxX + pad), y1 = Math.min(h - 1, maxY + pad);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    if (cw < w - 4 || ch < h - 4) {
+      outC = makeCanvas(cw, ch);
+      ctx2d(outC).drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
+      freeCanvas(c);
+    }
+  }
+  const blob = await new Promise(r => outC.toBlob(r, 'image/png'));
+  const ow = outC.width, oh = outC.height;
+  if (!blob) { freeCanvas(outC); throw new Error('貼紙處理失敗'); }
+  return { blob, w: ow, h: oh, hasAlpha, canvas: outC };
+}
+
+async function stkAddBlobs(blobs, autoPlace) {
+  if (!blobs || !blobs.length || stkLib.busy) return 0;
+  stkLib.busy = true;
+  let added = 0, noAlpha = 0, lastRec = null;
+  try {
+    for (const b of blobs) {
+      if (stkLib.list.length >= STK_MAX) { toast(`最多存 ${STK_MAX} 張貼紙`); break; }
+      try {
+        const res = await stkNormalizeBlob(b);
+        const rec = { id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, created: Date.now(), w: res.w, h: res.h, blob: res.blob };
+        await stkPutDB(rec);
+        stkLib.canvases[rec.id] = res.canvas;
+        stkLib.list.unshift(rec);
+        lastRec = rec;
+        added++;
+        if (!res.hasAlpha) noAlpha++;
+      } catch (e) {}
+    }
+    if (added && typeof requestPersist === 'function') requestPersist();
+    renderStksPage();
+    renderStkTab(state.items[state.cur]);
+    if (autoPlace && lastRec) await addStkToItem(lastRec);
+    if (added) {
+      if (noAlpha && added === 1) toast('已存入貼紙（這張沒有透明背景，若要人物去背請在照片長按「拷貝」再點「貼上」）', 4800);
+      else toastDone(added === 1 ? '已存入貼紙' : `已存入 ${added} 張貼紙`);
+    } else {
+      toast('無法讀取這張圖片');
+    }
+  } finally {
+    stkLib.busy = false;
+  }
+  return added;
+}
+
+// 從系統剪貼簿讀取圖片（iPhone 照片長按人物「拷貝」→ 切回來按「貼上貼紙」）
+async function stkPaste(autoPlace = false) {
+  if (stkLib.busy) return;
+  if (!navigator.clipboard || !navigator.clipboard.read) {
+    toast('這支瀏覽器不支援直接貼上，請改用「匯入」', 3600);
+    return;
+  }
+  try {
+    const items = await navigator.clipboard.read();
+    const blobs = [];
+    for (const ci of items) {
+      const pngType = ci.types.find(t => t === 'image/png');
+      const imgType = pngType || ci.types.find(t => t.startsWith('image/'));
+      if (imgType) blobs.push(await ci.getType(imgType));
+    }
+    if (!blobs.length) {
+      toast('剪貼簿裡沒有圖片，請先在「照片」長按人物按「拷貝」', 3800);
+      return;
+    }
+    await stkAddBlobs(blobs, autoPlace);
+  } catch (e) {
+    toast('沒有讀取到剪貼簿圖片（請按「允許貼上」，或改用「匯入」）', 3800);
+  }
+}
+
+async function stkImportFiles(fileList) {
+  const files = Array.from(fileList || []).filter(isImage);
+  if (!files.length) { toast('請選擇圖片檔'); return; }
+  await stkAddBlobs(files, false);
+}
+
+async function stkRemove(id) {
+  if (!await ask({ t: '刪除這張貼紙？', d: '刪除後會從貼紙庫移除（已經貼在照片上的不受影響）。', ok: '刪除', danger: true })) return;
+  try {
+    await stkDeleteDB(id);
+    stkLib.list = stkLib.list.filter(x => x.id !== id);
+    freeCanvas(stkLib.canvases[id]); delete stkLib.canvases[id];
+    freeCanvas(stkLib.thumbs[id]); delete stkLib.thumbs[id];
+    renderStksPage();
+    renderStkTab(state.items[state.cur]);
+    toastDone('已刪除貼紙');
+  } catch (e) {
+    toast('刪除失敗');
+  }
+}
+
+// 把貼紙庫裡的一張貼紙貼到目前編輯的照片／影片上
+async function addStkToItem(rec) {
+  const it = state.items[state.cur];
+  if (!it || !it.prev || state.busy) return;
+  try {
+    const src = await stkEnsureCanvas(rec);
+    const ar = src.height / src.width;
+    const photoAr = it.prev.height / it.prev.width;
+    let sw = 0.42;
+    if (sw * ar / photoAr > 0.45) sw = 0.45 * photoAr / ar;
+    const st = { id: nextId++, src, ar, cx: 0.5, cy: 0.5, w: sw, rot: 0, shape: 'rect', isLib: true };
+    it.stickers.push(st);
+    state.sel = { type: 'sticker', id: st.id };
+    state.tab = 'stk';
+    invalidate();
+    render();
+    toast('拖曳移動，兩指旋轉縮放');
+  } catch (e) {
+    toast('貼紙讀取失敗');
+  }
+}
+
+function stkDrawContain(cv, src) {
+  const ctx = ctx2d(cv);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const pad = Math.round(Math.min(cv.width, cv.height) * 0.08);
+  const mw = cv.width - pad * 2, mh = cv.height - pad * 2;
+  const k = Math.min(mw / src.width, mh / src.height);
+  const dw = src.width * k, dh = src.height * k;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+}
+
+// 首頁進來的「貼紙」管理頁
+function renderStksPage() {
+  const grid = $('#stkGrid'), empty = $('#stkEmpty');
+  if (!grid) return;
+  const n = stkLib.list.length;
+  $('#stksLbl').textContent = `My Stickers · ${String(n).padStart(2, '0')}`;
+  empty.hidden = n > 0;
+  grid.textContent = '';
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const rec of stkLib.list) {
+    const card = document.createElement('div');
+    card.className = 'sigcard stkcard';
+    const pv = document.createElement('div');
+    pv.className = 'stkpv checker';
+    const cv = makeCanvas(Math.round(160 * dpr), Math.round(130 * dpr));
+    pv.appendChild(cv);
+    stkEnsureCanvas(rec).then(src => stkDrawContain(cv, src)).catch(() => {});
+    const acts = document.createElement('div');
+    acts.className = 'sigacts';
+    if (stkLib.from === 'editor' && state.items[state.cur]) {
+      const use = document.createElement('button');
+      use.textContent = '貼上這張';
+      use.addEventListener('click', async () => { showPage('main'); await addStkToItem(rec); });
+      acts.appendChild(use);
+    }
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = '刪除';
+    del.addEventListener('click', () => stkRemove(rec.id));
+    acts.appendChild(del);
+    card.append(pv, acts);
+    grid.appendChild(card);
+  }
+}
+
+// 編輯頁「貼紙」分頁（在「圖片」右邊）
+function renderStkTab(cur) {
+  const box = $('#stkTabList');
+  if (!box) return;
+  box.textContent = '';
+  const add = document.createElement('button');
+  add.className = 'sgi add'; add.innerHTML = IC.plus; add.setAttribute('aria-label', '管理或新增貼紙');
+  add.disabled = state.busy;
+  add.addEventListener('click', () => openStksPage('editor'));
+  box.appendChild(add);
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const rec of stkLib.list) {
+    const b = document.createElement('button');
+    b.className = 'sgi checker'; b.setAttribute('aria-label', '把這張貼紙放到這' + unitOne(cur));
+    b.disabled = state.busy || !cur || !cur.prev;
+    let th = stkLib.thumbs[rec.id];
+    if (!th) {
+      th = makeCanvas(Math.round(84 * dpr), Math.round(56 * dpr));
+      stkLib.thumbs[rec.id] = th;
+      stkEnsureCanvas(rec).then(src => stkDrawContain(th, src)).catch(() => {});
+    }
+    b.appendChild(th);
+    b.addEventListener('click', () => addStkToItem(rec));
+    box.appendChild(b);
+  }
+  const selLib = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && s.isLib));
+  $('#stkTabPaste').disabled = state.busy || !cur || !cur.prev;
+  $('#delLibStk').hidden = !selLib || state.busy;
+  $('#stkTabHint').hidden = stkLib.list.length > 0;
+}
+
+function openStksPage(from = 'home') {
+  if (state.busy) return;
+  pauseVideo();
+  stkLib.from = from;
+  showPage('stks');
+  renderStksPage();
+}
+
+(() => {
+  $('#stksBack').innerHTML = IC_SIG.back;
+  $('#stkBtn').addEventListener('click', () => openStksPage('home'));
+  $('#stksBack').addEventListener('click', () => showPage('main'));
+  $('#stkImport').addEventListener('click', () => { if (!stkLib.busy) $('#stkFile').click(); });
+  $('#stkFile').addEventListener('change', async e => {
+    const fs = e.target.files;
+    if (fs && fs.length) await stkImportFiles(fs);
+    e.target.value = '';
+  });
+  $('#stkPasteBtn').addEventListener('click', () => stkPaste(false));
+  $('#stkTabPaste').addEventListener('click', () => stkPaste(true));
+  $('#delLibStk').addEventListener('click', () => {
+    if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id);
+  });
+  stkLoadAll();
+})();
+
+window.__stk = { stkLib, stkLoadAll, stkAddBlobs, stkPaste, stkImportFiles, stkRemove, addStkToItem, openStksPage, renderStksPage, renderStkTab };

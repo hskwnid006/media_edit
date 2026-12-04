@@ -97,7 +97,7 @@ body.sheet-drag .vbar{transition:none}
 body.sheet-drag .sheet-body,body.sheet-drag .stage,body.sheet-drag #toast{transition:none}
 .sheet.collapsed .sheet-body{overflow:hidden}
 /* 分頁列往上滑時會固定在最上面：底色延伸到螢幕兩邊（不然右邊滑出去的樣式選項會從縫隙露出來），底線還是跟內容對齊 */
-.tabs{display:flex;align-items:flex-end;gap:22px;position:sticky;top:0;background:var(--s950);z-index:2;margin:0 -22px;padding:0 22px}
+.tabs{display:flex;align-items:flex-end;gap:18px;position:sticky;top:0;background:var(--s950);z-index:2;margin:0 -22px;padding:0 22px}
 .tabs::before{content:"";position:absolute;left:22px;right:22px;bottom:0;height:1px;background:var(--s900)}
 .tab{border:0;background:none;padding:6px 0 11px;font-size:15px;color:var(--s600);position:relative}
 .tab.on{color:var(--s50);font-weight:600}
@@ -328,6 +328,11 @@ body.no-items .sheet-body{pointer-events:none;opacity:.4}
 .cutadd small{color:var(--s400);font-size:12.5px;font-weight:400}
 body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagefoot .btns .outline{flex:0 0 42%}
-/* 簽名去背、照片拼貼：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
-#cut .pagebar .title,#collage .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
-#cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child{margin-left:auto}
+/* 簽名去背、照片拼貼、貼紙：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
+#cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
+#cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child{margin-left:auto}
+/* 貼紙透明格子底與卡片預覽 */
+.checker{background-color:#fff;background-image:linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%),linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%);background-size:14px 14px;background-position:0 0,7px 7px}
+.stkpv{width:100%;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+.stkpv canvas{display:block;width:100%;height:100%}
+#stks .pagebody .lead{margin-top:12px}
