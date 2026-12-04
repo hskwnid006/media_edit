@@ -328,16 +328,6 @@ body.no-items .sheet-body{pointer-events:none;opacity:.4}
 .cutadd small{color:var(--s400);font-size:12.5px;font-weight:400}
 body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagefoot .btns .outline{flex:0 0 42%}
-/* 簽名去背、照片拼貼、閃光 G7X2：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
-#cut .pagebar .title,#collage .pagebar .title,#g7x .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
-#cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child,#g7x .pagebar>.pill:last-child{margin-left:auto}
-
-/* ---------- 獨立實驗頁：閃光 G7X2 ---------- */
-.g7xwrap{position:relative;flex:1;min-height:160px;margin:12px 16px 0;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--s950);box-shadow:inset 0 0 0 1px var(--s800)}
-#g7xCanvas{display:block;touch-action:none;-webkit-touch-callout:none}
-.g7xadd{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:14px;background:var(--s950);color:var(--accent);font-size:16px;font-weight:600}
-.g7xadd .ic{width:30px;height:30px}
-.g7xadd small{color:var(--s400);font-size:12.5px;font-weight:400}
-.g7xcmp{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.92);color:var(--s50);box-shadow:0 2px 10px rgba(0,0,0,.18);font-weight:600;white-space:nowrap;z-index:2}
-.g7xcmp.on{background:var(--s50);color:var(--s950)}
-body.g7x-none #g7x .coltools,body.g7x-busy #g7x .coltools{opacity:.4;pointer-events:none}
+/* 簽名去背、照片拼貼：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
+#cut .pagebar .title,#collage .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
+#cut .pagebar>.pill:last-child,#collage .pagebar>.pill:last-child{margin-left:auto}
