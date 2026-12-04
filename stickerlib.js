@@ -200,7 +200,7 @@ async function stkAddBlobs(blobs, autoPlace) {
 async function stkPaste(autoPlace = false) {
   if (stkLib.busy) return;
   if (!navigator.clipboard || !navigator.clipboard.read) {
-    toast('這支瀏覽器不支援直接貼上，請改用「匯入檔案」', 3600);
+    toast('這支瀏覽器不支援直接貼上，請改用「匯入」', 3600);
     return;
   }
   try {
@@ -212,7 +212,7 @@ async function stkPaste(autoPlace = false) {
       if (imgType) blobs.push(await ci.getType(imgType));
     }
     if (!blobs.length) {
-      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存到檔案」，再按右上角「匯入檔案」', 5200);
+      toast('這張摳圖格式不被 Safari 剪貼簿支援，請改用「照片長按 → 分享 → 儲存影像」，再按右上角「匯入」', 5200);
       return;
     }
     await stkAddBlobs(blobs, autoPlace);

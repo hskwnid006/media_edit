@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261204-214307">
+<meta name="app-version" content="20261204-215320">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -270,11 +270,11 @@
   <div class="pagebar">
     <button class="pill icon" id="stksBack" aria-label="返回"></button>
     <span class="title">貼紙</span>
-    <button class="pill solid" id="stkImport">匯入檔案</button>
+    <button class="pill solid" id="stkImport">匯入</button>
   </div>
   <div class="pagebody">
     <p class="lbl" id="stksLbl">My Stickers · 00 / 60</p>
-    <p class="lead" id="stkEmpty">還沒有貼紙。<br>在 iPhone「照片」長按人物按「拷貝」，再點下方「從剪貼簿貼上」即可收入；或按右上角「匯入檔案」從檔案加入。</p>
+    <p class="lead" id="stkEmpty">還沒有貼紙。<br>在 iPhone「照片」長按人物按「拷貝」，再點下方「從剪貼簿貼上」即可收入；或按右上角「匯入」從相簿或檔案加入。</p>
     <div class="siggrid" id="stkGrid"></div>
   </div>
   <div class="pagefoot">
@@ -302,7 +302,7 @@
 <input type="file" id="sigFile" class="vh" accept="image/*" multiple>
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
 <input type="file" id="cutFile" class="vh" accept="image/*">
-<input type="file" id="stkFile" class="vh" accept=".png,.webp,.gif,.jpg,.jpeg,.heic,application/octet-stream" multiple>
+<input type="file" id="stkFile" class="vh" accept="image/*" multiple>
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
