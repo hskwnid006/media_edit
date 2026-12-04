@@ -148,7 +148,7 @@ async function stkNormalizeBlob(inputBlob) {
   return { blob, w: ow, h: oh, hasAlpha, canvas: outC };
 }
 
-async function stkAddBlobs(blobs, autoPlace) {
+async function stkAddBlobs(blobs, autoPlace, metaInfo = '') {
   if (!blobs || !blobs.length || stkLib.busy) return 0;
   stkLib.busy = true;
   let added = 0, cancelled = 0, lastRec = null, lastErr = null;
@@ -158,9 +158,10 @@ async function stkAddBlobs(blobs, autoPlace) {
       try {
         const res = await stkNormalizeBlob(b);
         if (!res.hasAlpha) {
+          const detail = metaInfo ? `\n（收到格式：${metaInfo}）` : (b.type ? `\n（收到格式：${b.type}）` : '');
           const ok = await ask({
             t: '這張沒有透明背景',
-            d: '這看起來是整張照片，不是去背好的摳圖。確定要存成貼紙嗎？',
+            d: `這看起來是整張照片，不是去背好的摳圖。確定要存成貼紙嗎？${detail}`,
             ok: '仍然存入',
             cancel: '取消',
           });
@@ -265,28 +266,39 @@ async function stkPaste(autoPlace = false) {
 
 async function stkHandlePasteData(cd, autoPlace) {
   if (!cd) return false;
-  const blobs = [];
-  if (cd.files && cd.files.length) {
-    for (const f of cd.files) if (isImage(f) && f.size > 0) blobs.push(f);
-  }
-  if (!blobs.length && cd.items) {
+  // 同時掃描 clipboardData.items 與 clipboardData.files，避免 Safari 只把去背 PNG 放在 items 裡而 files 給的是原圖 JPEG
+  const cands = [];
+  const seen = new Set();
+  const pushCand = (f, src) => {
+    if (!f || !f.size) return;
+    const key = `${f.type}|${f.size}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    cands.push({ blob: f, type: f.type || '', src });
+  };
+  if (cd.items) {
     for (const it of cd.items) {
-      if (it.type && it.type.startsWith('image/')) {
-        const f = it.getAsFile();
-        if (f && f.size > 0) blobs.push(f);
-      }
+      if (it.type && it.type.startsWith('image/')) pushCand(it.getAsFile(), 'item');
     }
   }
-  if (!blobs.length && typeof cd.getData === 'function') {
+  if (cd.files && cd.files.length) {
+    for (const f of cd.files) if (isImage(f)) pushCand(f, 'file');
+  }
+  if (!cands.length && typeof cd.getData === 'function') {
     const html = cd.getData('text/html');
     if (html) {
       const b = await stkExtractHtmlImage(html);
-      if (b) blobs.push(b);
+      if (b) pushCand(b, 'html');
     }
   }
-  if (!blobs.length) return false;
+  if (!cands.length) return false;
+  // 優先挑 image/png（去背透明圖），其次才是其他格式；記錄實際收到的所有格式以便診斷
+  cands.sort((a, b) => (a.type === 'image/png' ? -1 : b.type === 'image/png' ? 1 : 0));
+  const metaInfo = cands.map(c => `${c.type || 'unknown'} ${Math.round(c.blob.size / 1024)}KB`).join(', ');
+  // 若有多個候選（例如同時有 PNG 摳圖與 JPEG 原圖），優先只取第一個 PNG，不要重複存入原圖
+  const chosen = cands.some(c => c.type === 'image/png') ? [cands.find(c => c.type === 'image/png').blob] : [cands[0].blob];
   closeStkNativePaste();
-  await stkAddBlobs(blobs, autoPlace);
+  await stkAddBlobs(chosen, autoPlace, metaInfo);
   return true;
 }
 
