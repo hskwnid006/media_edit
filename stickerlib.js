@@ -25,20 +25,43 @@ function stkOpenDB() {
       const db = req.result;
       if (!db.objectStoreNames.contains(STK_STORE)) db.createObjectStore(STK_STORE, { keyPath: 'id' });
     };
-    req.onsuccess = () => { stkLib.db = req.result; resolve(stkLib.db); };
+    req.onsuccess = () => {
+      const db = req.result;
+      // iOS Safari 切到背景（例如去「照片」App 拷貝）時會主動關閉連線，這裡立刻清掉快取，下次自動重連
+      db.onclose = () => { if (stkLib.db === db) stkLib.db = null; };
+      db.onversionchange = () => { try { db.close(); } catch (e) {} if (stkLib.db === db) stkLib.db = null; };
+      stkLib.db = db;
+      resolve(db);
+    };
     req.onerror = () => reject(req.error || new Error('無法開啟本機資料庫'));
   });
 }
 
+// 執行資料庫操作；若 iOS 在背景偷偷關掉舊連線導致失敗，自動重開連線重試一次
+async function stkWithDB(fn) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const db = await stkOpenDB();
+      return await fn(db);
+    } catch (e) {
+      if (attempt === 0) {
+        try { if (stkLib.db) stkLib.db.close(); } catch (_) {}
+        stkLib.db = null;
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
 async function stkLoadAll() {
   try {
-    const db = await stkOpenDB();
-    const items = await new Promise((resolve, reject) => {
+    const items = await stkWithDB(db => new Promise((resolve, reject) => {
       const tx = db.transaction(STK_STORE, 'readonly');
       const req = tx.objectStore(STK_STORE).getAll();
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
-    });
+    }));
     items.sort((a, b) => (b.created || 0) - (a.created || 0));
     stkLib.list = items;
   } catch (e) {
@@ -50,29 +73,30 @@ async function stkLoadAll() {
 }
 
 async function stkPutDB(rec) {
-  const db = await stkOpenDB();
-  return new Promise((resolve, reject) => {
+  return stkWithDB(db => new Promise((resolve, reject) => {
     const tx = db.transaction(STK_STORE, 'readwrite');
     tx.objectStore(STK_STORE).put(rec);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('儲存失敗'));
-  });
+    tx.onabort = () => reject(tx.error || new Error('儲存中斷'));
+  }));
 }
 
 async function stkDeleteDB(id) {
-  const db = await stkOpenDB();
-  return new Promise((resolve, reject) => {
+  return stkWithDB(db => new Promise((resolve, reject) => {
     const tx = db.transaction(STK_STORE, 'readwrite');
     tx.objectStore(STK_STORE).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('刪除失敗'));
-  });
+    tx.onabort = () => reject(tx.error || new Error('刪除中斷'));
+  }));
 }
 
-// 解碼貼紙 Blob → Canvas（帶快取）
+// 解碼貼紙資料 → Canvas（帶快取；同時相容新版 ArrayBuffer 與舊版 Blob）
 async function stkEnsureCanvas(rec) {
   if (stkLib.canvases[rec.id]) return stkLib.canvases[rec.id];
-  const d = await decodeImage(rec.blob);
+  const srcBlob = rec.buf ? new Blob([rec.buf], { type: 'image/png' }) : rec.blob;
+  const d = await decodeImage(srcBlob);
   const c = makeCanvas(d.img.naturalWidth, d.img.naturalHeight);
   ctx2d(c).drawImage(d.img, 0, 0);
   releaseImage(d);
@@ -127,7 +151,7 @@ async function stkNormalizeBlob(inputBlob) {
 async function stkAddBlobs(blobs, autoPlace) {
   if (!blobs || !blobs.length || stkLib.busy) return 0;
   stkLib.busy = true;
-  let added = 0, cancelled = 0, lastRec = null;
+  let added = 0, cancelled = 0, lastRec = null, lastErr = null;
   try {
     for (const b of blobs) {
       if (stkLib.list.length >= STK_MAX) { toast(`最多存 ${STK_MAX} 張貼紙`); break; }
@@ -142,13 +166,17 @@ async function stkAddBlobs(blobs, autoPlace) {
           });
           if (!ok) { freeCanvas(res.canvas); cancelled++; continue; }
         }
-        const rec = { id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, created: Date.now(), w: res.w, h: res.h, blob: res.blob };
+        // 存成 ArrayBuffer 而非 Blob，避開 iOS WebKit IndexedDB 寫入 Blob 偶發失敗的問題
+        const buf = await res.blob.arrayBuffer();
+        const rec = { id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, created: Date.now(), w: res.w, h: res.h, buf };
         await stkPutDB(rec);
         stkLib.canvases[rec.id] = res.canvas;
         stkLib.list.unshift(rec);
         lastRec = rec;
         added++;
-      } catch (e) {}
+      } catch (e) {
+        lastErr = e;
+      }
     }
     if (added && typeof requestPersist === 'function') requestPersist();
     renderStksPage();
@@ -157,7 +185,8 @@ async function stkAddBlobs(blobs, autoPlace) {
     if (added) {
       toastDone(added === 1 ? '已存入貼紙' : `已存入 ${added} 張貼紙`);
     } else if (!cancelled) {
-      toast('無法讀取這張圖片');
+      if (lastErr && lastErr.name === 'QuotaExceededError') toast('手機儲存空間不足，請先刪幾張貼紙', 3600);
+      else toast(lastErr && lastErr.name ? `無法存入圖片（${lastErr.name}）` : '無法讀取這張圖片', 3600);
     }
   } finally {
     stkLib.busy = false;
@@ -165,7 +194,7 @@ async function stkAddBlobs(blobs, autoPlace) {
   return added;
 }
 
-// 從系統剪貼簿讀取圖片（iPhone 照片長按人物「拷貝」→ 切回來按「貼上貼紙」）
+// 從系統剪貼簿讀取圖片（iPhone 照片長按人物「拷貝」→ 切回來按「從剪貼簿貼上」）
 async function stkPaste(autoPlace = false) {
   if (stkLib.busy) return;
   if (!navigator.clipboard || !navigator.clipboard.read) {
@@ -176,9 +205,14 @@ async function stkPaste(autoPlace = false) {
     const items = await navigator.clipboard.read();
     const blobs = [];
     for (const ci of items) {
-      const pngType = ci.types.find(t => t === 'image/png');
-      const imgType = pngType || ci.types.find(t => t.startsWith('image/'));
-      if (imgType) blobs.push(await ci.getType(imgType));
+      // 優先 image/png（保留透明），若讀不到或為空再試其他 image/* 格式
+      const types = ci.types.filter(t => t.startsWith('image/')).sort((a, b) => (a === 'image/png' ? -1 : b === 'image/png' ? 1 : 0));
+      for (const t of types) {
+        try {
+          const b = await ci.getType(t);
+          if (b && b.size > 0) { blobs.push(b); break; }
+        } catch (e) {}
+      }
     }
     if (!blobs.length) {
       toast('剪貼簿裡沒有圖片，請先拷貝再貼上', 3200);
