@@ -247,6 +247,7 @@ function showPage(page) {
   $('#draw').hidden = page !== 'draw';
   $('#collage').hidden = page !== 'collage';
   $('#cut').hidden = page !== 'cut';
+  $('#g7x').hidden = page !== 'g7x';
   render();
   if (page === 'main' && state.pendingReload && !state.items.length) location.reload();
 }

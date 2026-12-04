@@ -31,6 +31,7 @@
   <button class="outline" id="sigBtn">設計簽名</button>
   <button class="outline" id="colBtn">照片拼貼</button>
   <button class="outline" id="cutBtn">簽名去背</button>
+  <button class="outline" id="g7xBtn">閃光 G7X2</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
 
@@ -256,11 +257,31 @@
   </div>
 </section>
 
+<!-- 獨立實驗頁：閃光 G7X2（單純試驗濾鏡效果，不動原本編輯頁） -->
+<section id="g7x" class="page" hidden>
+  <div class="pagebar">
+    <button class="pill icon" id="g7xBack" aria-label="返回"></button>
+    <span class="title">閃光 G7X2</span>
+    <button class="pill" id="g7xPick" hidden>換照片</button>
+  </div>
+  <div class="g7xwrap" id="g7xWrap">
+    <canvas id="g7xCanvas" aria-label="閃光 G7X2 預覽（長按看原圖）" hidden></canvas>
+    <span class="g7xhint" id="g7xHint" hidden>長按畫面可看原圖對比</span>
+    <div class="g7xadd" id="g7xAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>選一張照片</span><small>模擬 Canon G7X2 直打閃光燈質感</small><div class="tiles" id="g7xTiles"></div></div>
+  </div>
+  <div class="coltools">
+    <span class="lbl">Strength</span>
+    <div class="num"><input id="g7xStrength" type="range" min="0" max="100" step="5" aria-label="閃光強度"><output id="g7xStrengthOut" class="mono"></output></div>
+  </div>
+  <div class="pagefoot"><button class="primary" id="g7xSave" disabled>完成處理</button></div>
+</section>
+
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>
 <input type="file" id="sigFile" class="vh" accept="image/*" multiple>
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
 <input type="file" id="cutFile" class="vh" accept="image/*">
+<input type="file" id="g7xFile" class="vh" accept="image/*">
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>
@@ -295,5 +316,6 @@
 <script src="sign.js"></script>
 <script src="collage.js"></script>
 <script src="cutout.js"></script>
+<script src="g7x.js"></script>
 </body>
 </html>
