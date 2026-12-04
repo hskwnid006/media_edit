@@ -455,10 +455,10 @@ function applyPadZoom() {
     draw.view.ty = clamp(draw.view.ty, -maxY, maxY);
   }
   pad.style.transform = `translate3d(${draw.view.tx.toFixed(1)}px, ${draw.view.ty.toFixed(1)}px, 0) scale(${draw.view.scale.toFixed(3)})`;
-  const title = $('#drawTitle');
-  if (title) {
-    const base = draw.editing ? '編輯簽名' : '畫簽名';
-    title.textContent = draw.view.scale > 1.04 ? `${base} · ${draw.view.scale.toFixed(1)}×` : base;
+  const meta = $('#padZoomMeta');
+  if (meta) {
+    meta.hidden = draw.view.scale <= 1.04;
+    if (!meta.hidden) meta.textContent = `${draw.view.scale.toFixed(1)}×`;
   }
 }
 function resetPadZoom() { draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0; applyPadZoom(); }
@@ -640,7 +640,6 @@ function endPadStroke(e) {
 pad.addEventListener('pointerup', endPadStroke);
 pad.addEventListener('pointercancel', endPadStroke);
 pad.addEventListener('lostpointercapture', endPadStroke);
-$('#drawTitle').addEventListener('click', () => { if (draw.view.scale > 1.01) resetPadZoom(); });
 // 手機轉向時 iPhone 有時候不會送「手指放開」：把畫到一半的那筆收起來，不然會一直卡著
 function finishStuckStroke() {
   padPtrs.clear(); padPinch = null;
@@ -766,4 +765,4 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
 })();
 
 // 給自動測試用
-window.__sig = { sig, draw, padSizeWrong, sizePad, PAPER_W, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask };
+window.__sig = { sig, draw, padSizeWrong, sizePad, PAPER_W, openSigs, openDraw, renderDraw, redrawPad, saveDrawing, addSigToItem, exportSigs, importSigFiles, makeSigFile, pngReadText, sigCanvas, renderSigs, ask, resetPadZoom };

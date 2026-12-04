@@ -513,7 +513,6 @@ function bindStkZoomGestures() {
   $('#stkBtn').addEventListener('click', () => openStksPage('home'));
   $('#stksBack').addEventListener('click', () => { closeStkZoom(); showPage('main'); });
   $('#stkZoomClose').addEventListener('click', closeStkZoom);
-  $('#stkZoomMeta').addEventListener('click', resetStkZoom);
   bindStkZoomGestures();
   document.querySelectorAll('#stkZoomBg .chip').forEach(b => b.addEventListener('click', () => setStkZoomBg(b.dataset.bg)));
   $('#stkImport').addEventListener('click', () => { if (!stkLib.busy) $('#stkFile').click(); });

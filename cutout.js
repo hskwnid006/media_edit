@@ -15,8 +15,29 @@ const CUT_INK = [26, 25, 23];   // 單色時的筆跡顏色（之後放到照片
 const cut = { W: 0, H: 0, rgba: null, v: null, bg: null, hasAlpha: false, dark: false, strength: 40, mono: true, out: null, timer: 0,
   from: 'sigs',   // 從哪裡來的：'home'（首頁的「圖片去背」）或 'sigs'（我的簽名的匯入）；按返回回到那裡
   file: null,     // 先做好的「存到相簿」PNG（iPhone 規定要在按下按鈕的當下叫出分享選單，來不及現做）
-  fileTimer: 0 };
+  fileTimer: 0,
+  view: { scale: 1, tx: 0, ty: 0 } };
 const cutCv = $('#cutCanvas');
+function applyCutZoom() {
+  const wrap = $('#cutWrap');
+  if (!wrap) return;
+  cut.view.scale = clamp(cut.view.scale, 1, 6);
+  if (cut.view.scale <= 1.01) {
+    cut.view.scale = 1; cut.view.tx = 0; cut.view.ty = 0;
+  } else {
+    const maxX = Math.max(40, (cutCv.offsetWidth * cut.view.scale - wrap.clientWidth) / 2 + 40);
+    const maxY = Math.max(40, (cutCv.offsetHeight * cut.view.scale - wrap.clientHeight) / 2 + 40);
+    cut.view.tx = clamp(cut.view.tx, -maxX, maxX);
+    cut.view.ty = clamp(cut.view.ty, -maxY, maxY);
+  }
+  cutCv.style.transform = `translate3d(${cut.view.tx.toFixed(1)}px, ${cut.view.ty.toFixed(1)}px, 0) scale(${cut.view.scale.toFixed(3)})`;
+  const meta = $('#cutZoomMeta');
+  if (meta) {
+    meta.hidden = cut.view.scale <= 1.04;
+    if (!meta.hidden) meta.textContent = `${cut.view.scale.toFixed(1)}×`;
+  }
+}
+function resetCutZoom() { cut.view.scale = 1; cut.view.tx = 0; cut.view.ty = 0; applyCutZoom(); }
 
 // 首頁「圖片去背」：先進去背頁（還沒有照片），在裡面選照片
 function openCutPage() {
@@ -43,6 +64,7 @@ async function openCut(file, from) {
     cutAnalyze();
   } finally { releaseImage(d); }
   showPage('cut');
+  resetCutZoom();
   renderCut();
   cutRun();
 }
@@ -208,12 +230,77 @@ function cutClose() {
   if (cut.out) freeCanvas(cut.out);
   clearTimeout(cut.fileTimer);
   Object.assign(cut, { rgba: null, v: null, bg: null, out: null, file: null });
+  resetCutZoom();
 }
 function cutLeave() { const from = cut.from; cutClose(); if (from === 'home') showPage('main'); else openSigs(); }
+
+// 簽名去背預覽區的兩指縮放、單指拖曳移動、雙擊放大／還原（與預覽頁一致，不影響實際輸出）
+function bindCutZoomGestures() {
+  const wrap = $('#cutWrap');
+  const pts = new Map();
+  let mode = null, pan = null, pinch = null, lastTap = 0;
+  const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mid2 = (a, b) => {
+    const r = wrap.getBoundingClientRect();
+    return { x: (a.x + b.x) / 2 - (r.left + r.width / 2), y: (a.y + b.y) / 2 - (r.top + r.height / 2) };
+  };
+  wrap.addEventListener('pointerdown', e => {
+    if (!cut.out) return;   // 還沒選照片時保留 #cutTiles 點擊選檔
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      mode = 'pan';
+      pan = { x0: e.clientX, y0: e.clientY, tx0: cut.view.tx, ty0: cut.view.ty, moved: false };
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      mode = 'pinch';
+      pinch = { d0: Math.max(10, dist2(a, b)), m0: mid2(a, b), s0: cut.view.scale, tx0: cut.view.tx, ty0: cut.view.ty };
+    }
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const ns = clamp(pinch.s0 * (Math.max(10, dist2(a, b)) / pinch.d0), 1, 6);
+      const m = mid2(a, b);
+      const ratio = ns / pinch.s0;
+      cut.view.scale = ns;
+      cut.view.tx = m.x - (pinch.m0.x - pinch.tx0) * ratio;
+      cut.view.ty = m.y - (pinch.m0.y - pinch.ty0) * ratio;
+      applyCutZoom();
+    } else if (mode === 'pan' && pan && cut.view.scale > 1.01) {
+      const dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+      if (Math.hypot(dx, dy) > 4) pan.moved = true;
+      cut.view.tx = pan.tx0 + dx;
+      cut.view.ty = pan.ty0 + dy;
+      applyCutZoom();
+    } else if (mode === 'pan' && pan) {
+      if (Math.hypot(e.clientX - pan.x0, e.clientY - pan.y0) > 6) pan.moved = true;
+    }
+  });
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (mode === 'pan' && pan && !pan.moved && pts.size === 0) {
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        lastTap = 0;
+        if (cut.view.scale > 1.05) resetCutZoom();
+        else { cut.view.scale = 2.5; cut.view.tx = 0; cut.view.ty = 0; applyCutZoom(); }
+      } else lastTap = now;
+    }
+    if (pts.size < 2 && mode === 'pinch') mode = null;
+    if (pts.size === 0) { mode = null; pan = null; pinch = null; }
+  };
+  wrap.addEventListener('pointerup', end);
+  wrap.addEventListener('pointercancel', end);
+}
 
 (function initCut() {
   $('#cutBack').innerHTML = IC_SIG.back;
   $('#cutBack').addEventListener('click', cutLeave);
+  bindCutZoomGestures();
   $('#cutBtn').addEventListener('click', openCutPage);
   $('#cutPick').addEventListener('click', () => $('#cutFile').click());
   $('#cutFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCut(f); });
@@ -226,4 +313,4 @@ function cutLeave() { const from = cut.from; cutClose(); if (from === 'home') sh
 })();
 
 // 給自動測試用
-window.__cut = { cut, openCut, openCutPage, cutCompute, cutSave, cutRun, cutAlbum };
+window.__cut = { cut, openCut, openCutPage, cutCompute, cutSave, cutRun, cutAlbum, resetCutZoom };

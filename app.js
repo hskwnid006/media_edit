@@ -1045,7 +1045,6 @@ function stageMidRel(a, b) {
   const sr = $('#stage').getBoundingClientRect();
   return { x: (a.cx + b.cx) / 2 - (sr.left + sr.width / 2), y: (a.cy + b.cy) / 2 - (sr.top + sr.height / 2) };
 }
-$('#stageZoomMeta').addEventListener('click', resetStageZoom);
 
 function changed() {
   const it = state.items[state.cur];
