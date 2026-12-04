@@ -285,6 +285,19 @@
     <button class="primary" id="stkPasteBtn">貼上貼紙</button>
   </div>
 </section>
+<!-- 貼紙放大預覽（點管理頁卡片展開，可切換底色檢查邊緣去背效果） -->
+<div id="stkZoom" class="stkzoom" hidden>
+  <div class="stkzoom-top">
+    <span class="stkzoom-meta mono" id="stkZoomMeta"></span>
+    <button class="pill icon" id="stkZoomClose" aria-label="關閉"></button>
+  </div>
+  <div class="stkzoom-stage checker" id="stkZoomStage"><canvas id="stkZoomCv" aria-label="貼紙放大預覽"></canvas></div>
+  <div class="stkzoom-bar" id="stkZoomBg">
+    <button class="chip on" data-bg="checker">灰白格</button>
+    <button class="chip" data-bg="dark">深黑底</button>
+    <button class="chip" data-bg="light">純白底</button>
+  </div>
+</div>
 
 <input type="file" id="file" class="vh" accept="image/*,video/*" multiple>
 <input type="file" id="stickerFile" class="vh" accept="image/*" multiple>

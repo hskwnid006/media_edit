@@ -249,11 +249,13 @@ function renderStksPage() {
   for (const rec of stkLib.list) {
     const card = document.createElement('div');
     card.className = 'sigcard stkcard';
-    const pv = document.createElement('div');
+    const pv = document.createElement('button');
     pv.className = 'stkpv checker';
+    pv.setAttribute('aria-label', '放大查看貼紙');
     const cv = makeCanvas(Math.round(160 * dpr), Math.round(130 * dpr));
     pv.appendChild(cv);
     stkEnsureCanvas(rec).then(src => stkDrawContain(cv, src)).catch(() => {});
+    pv.addEventListener('click', () => openStkZoom(rec));
     const acts = document.createElement('div');
     acts.className = 'sigacts';
     if (stkLib.from === 'editor' && state.items[state.cur]) {
@@ -310,10 +312,46 @@ function openStksPage(from = 'home') {
   renderStksPage();
 }
 
+let stkZoomRec = null;
+async function openStkZoom(rec) {
+  stkZoomRec = rec;
+  $('#stkZoom').hidden = false;
+  $('#stkZoomMeta').textContent = `${rec.w} × ${rec.h}`;
+  setStkZoomBg('checker');
+  const src = await stkEnsureCanvas(rec);
+  requestAnimationFrame(() => drawStkZoom(src));
+}
+function drawStkZoom(src) {
+  const st = $('#stkZoomStage'), cv = $('#stkZoomCv');
+  const r = st.getBoundingClientRect();
+  const mw = Math.max(120, r.width - 24), mh = Math.max(120, r.height - 24);
+  const k = Math.min(mw / src.width, mh / src.height);
+  const cssW = Math.max(1, Math.round(src.width * k)), cssH = Math.max(1, Math.round(src.height * k));
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  cv.style.width = `${cssW}px`; cv.style.height = `${cssH}px`;
+  const ctx = ctx2d(cv);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, cv.width, cv.height);
+}
+function setStkZoomBg(mode) {
+  const st = $('#stkZoomStage');
+  st.classList.toggle('checker', mode === 'checker');
+  st.classList.toggle('bg-dark', mode === 'dark');
+  st.classList.toggle('bg-light', mode === 'light');
+  document.querySelectorAll('#stkZoomBg .chip').forEach(b => b.classList.toggle('on', b.dataset.bg === mode));
+}
+function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; }
+
 (() => {
   $('#stksBack').innerHTML = IC_SIG.back;
+  $('#stkZoomClose').innerHTML = IC.x;
   $('#stkBtn').addEventListener('click', () => openStksPage('home'));
-  $('#stksBack').addEventListener('click', () => showPage('main'));
+  $('#stksBack').addEventListener('click', () => { closeStkZoom(); showPage('main'); });
+  $('#stkZoomClose').addEventListener('click', closeStkZoom);
+  $('#stkZoomStage').addEventListener('click', closeStkZoom);
+  document.querySelectorAll('#stkZoomBg .chip').forEach(b => b.addEventListener('click', () => setStkZoomBg(b.dataset.bg)));
   $('#stkImport').addEventListener('click', () => { if (!stkLib.busy) $('#stkFile').click(); });
   $('#stkFile').addEventListener('change', async e => {
     const fs = e.target.files;
