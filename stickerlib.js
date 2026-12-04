@@ -194,6 +194,17 @@ async function stkAddBlobs(blobs, autoPlace) {
   return added;
 }
 
+// 從 HTML 剪貼簿內容抽出 data:image/... 圖片（部分 iOS 複製會把圖塞在 text/html）
+async function stkExtractHtmlImage(htmlText) {
+  const m = /src=["'](data:image\/[^"']+)["']/i.exec(htmlText || '');
+  if (!m) return null;
+  try {
+    const res = await fetch(m[1]);
+    const b = await res.blob();
+    return b && b.size > 0 ? b : null;
+  } catch (e) { return null; }
+}
+
 // 從系統剪貼簿讀取圖片（iPhone 照片長按人物「拷貝」→ 切回來按「從剪貼簿貼上」）
 async function stkPaste(autoPlace = false) {
   if (stkLib.busy) return;
@@ -204,18 +215,40 @@ async function stkPaste(autoPlace = false) {
   try {
     const items = await navigator.clipboard.read();
     const blobs = [];
+    const seenTypes = [];
+    let readErr = '';
     for (const ci of items) {
-      // 優先 image/png（保留透明），若讀不到或為空再試其他 image/* 格式
-      const types = ci.types.filter(t => t.startsWith('image/')).sort((a, b) => (a === 'image/png' ? -1 : b === 'image/png' ? 1 : 0));
-      for (const t of types) {
+      const allTypes = Array.from(ci.types || []);
+      seenTypes.push(...allTypes);
+      // 1. 優先 image/png（保留透明），若讀不到或為空再試其他 image/* 格式
+      const imgTypes = allTypes.filter(t => t.startsWith('image/')).sort((a, b) => (a === 'image/png' ? -1 : b === 'image/png' ? 1 : 0));
+      let got = null;
+      for (const t of imgTypes) {
         try {
           const b = await ci.getType(t);
-          if (b && b.size > 0) { blobs.push(b); break; }
+          if (b && b.size > 0) { got = b; break; }
+        } catch (e) { readErr = e && e.name ? e.name : '讀取失敗'; }
+      }
+      // 2. 備援：檢查 text/html 是否內嵌 data:image/...
+      if (!got && allTypes.includes('text/html')) {
+        try {
+          const hb = await ci.getType('text/html');
+          got = await stkExtractHtmlImage(await hb.text());
         } catch (e) {}
       }
+      if (got) blobs.push(got);
     }
     if (!blobs.length) {
-      toast('剪貼簿裡沒有圖片，請先拷貝再貼上', 3200);
+      // 第一性原理診斷：iOS 照片「拷貝主體」遇到部分 HEIC/原況照片時，系統剪貼簿放的是 Apple 原生格式，
+      // WebKit 的 clipboard.read() 只開放 image/png 白名單，會回傳空的 types 陣列或 getType 失敗。
+      if (items.length > 0 && seenTypes.length === 0) {
+        toast('這張摳圖格式不被 Safari 剪貼簿支援，請改在「照片」長按選「分享 → 儲存影像」，再按右上角「匯入」', 5600);
+      } else if (readErr) {
+        toast(`無法讀取剪貼簿圖片（${readErr}），可改用「分享 → 儲存影像」再「匯入」`, 4600);
+      } else {
+        const info = seenTypes.length ? `（僅收到 ${seenTypes.join(', ')}）` : '';
+        toast(`剪貼簿裡沒有可讀取的圖片${info}，請先拷貝再貼上`, 4000);
+      }
       return;
     }
     await stkAddBlobs(blobs, autoPlace);
@@ -223,6 +256,32 @@ async function stkPaste(autoPlace = false) {
     toast('沒有讀取到剪貼簿圖片，請再試一次', 3200);
   }
 }
+
+// 備援：監聽原生 paste 事件（Safari 原生貼上管線有時能把 HEIC/TIFF 轉成 PNG，比 clipboard.read() 寬鬆）
+window.addEventListener('paste', async e => {
+  const onStkPage = state.page === 'stks';
+  const onStkTab = state.page === 'main' && state.editing && state.tab === 'stk' && state.items.length > 0;
+  if (!onStkPage && !onStkTab) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const cd = e.clipboardData;
+  if (!cd) return;
+  const blobs = [];
+  if (cd.files && cd.files.length) {
+    for (const f of cd.files) if (isImage(f)) blobs.push(f);
+  }
+  if (!blobs.length && cd.items) {
+    for (const it of cd.items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f && f.size > 0) blobs.push(f);
+      }
+    }
+  }
+  if (blobs.length) {
+    e.preventDefault();
+    await stkAddBlobs(blobs, onStkTab);
+  }
+});
 
 async function stkImportFiles(fileList) {
   const files = Array.from(fileList || []).filter(isImage);
