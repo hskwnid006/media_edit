@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261204-132258">
+<meta name="app-version" content="20261204-133852">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -29,8 +29,8 @@
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
   <button class="primary" id="pick">編輯照片或影片</button>
   <button class="outline" id="sigBtn">設計簽名</button>
-  <button class="outline" id="colBtn">照片拼貼</button>
   <button class="outline" id="cutBtn">簽名去背</button>
+  <button class="outline" id="colBtn">照片拼貼</button>
   <button class="outline" id="stkBtn">貼紙</button>
   <p class="foot lbl">Offline · Private · Original size</p>
 </section>
@@ -126,20 +126,18 @@
         <p class="desc" id="stkTabHint">先在「照片」長按人物「拷貝」，再點上方「貼上貼紙」。</p>
       </div>
 
-      <!-- 套用到其他張 -->
+      <!-- 套用到其他張（統一整包套用：文字、簽名、圖片、貼紙一起過去） -->
       <div class="panel" data-panel="apply" hidden>
         <p class="desc" id="applyDesc"></p>
         <div class="applybtns">
-          <button class="outline wide" id="applyAll">文字和圖片</button>
-          <button class="outline wide" id="applyText">只有文字</button>
+          <button class="outline wide" id="applyAll">套用</button>
         </div>
         <!-- 從其他張套用到這張 -->
         <div class="pullsec" id="pullSec">
           <p class="desc" id="pullDesc"></p>
           <div class="pullthumbs" id="pullThumbs"></div>
           <div class="applybtns" id="pullBtns" hidden>
-            <button class="outline wide" id="pullAll">文字和圖片</button>
-            <button class="outline wide" id="pullText">只有文字</button>
+            <button class="outline wide" id="pullAll">套用</button>
           </div>
         </div>
       </div>

@@ -412,16 +412,31 @@ function removeSticker(id) {
   render();
 }
 
+function drawThumb(item) {
+  if (!item || !item.thumb) return;
+  const c = item.thumb, ctx = ctx2d(c);
+  ctx.fillStyle = '#E8E8ED'; ctx.fillRect(0, 0, c.width, c.height);
+  if (!item.prev) return;
+  const p = item.prev, s = Math.min(p.width, p.height);
+  const sx = (p.width - s) / 2, sy = (p.height - s) / 2;
+  ctx.drawImage(p, sx, sy, s, s, 0, 0, c.width, c.height);
+  if (item.stickers.length || hasText(item)) {
+    const k = c.width / s;
+    ctx.save();
+    ctx.translate(-sx * k, -sy * k);
+    ctx.scale(k, k);
+    drawStickers(ctx, p.width, p.height, item.stickers);
+    for (const t of item.texts) drawWatermark(ctx, p.width, p.height, t);
+    ctx.restore();
+  }
+}
+
 function makeThumb(item) {
   const c = makeCanvas(1, 1);
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = Math.round(62 * dpr);
-  const ctx = ctx2d(c);
-  ctx.fillStyle = '#E8E8ED'; ctx.fillRect(0, 0, c.width, c.height);
-  if (item.prev) {
-    const p = item.prev, s = Math.min(p.width, p.height);
-    ctx.drawImage(p, (p.width - s) / 2, (p.height - s) / 2, s, s, 0, 0, c.width, c.height);
-  }
+  item.thumb = c;
+  drawThumb(item);
   return c;
 }
 
@@ -612,10 +627,10 @@ async function shareFiles(files) {
 }
 
 /* ---------- 畫面 ---------- */
-// 目前這張改過了：它做好的檔案作廢
+// 目前這張改過了：它做好的檔案作廢，並同步更新縮圖
 function invalidate() {
   const it = state.items[state.cur];
-  if (it) it.result = null;
+  if (it) { it.result = null; drawThumb(it); }
   resetPending();
 }
 function resetPending() { state.results = null; state.pending = null; }
@@ -679,24 +694,17 @@ function renderInner() {
   renderStickerList(cur);
   if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
   if (typeof renderStkTab === 'function') renderStkTab(cur);   // 貼紙分頁（stickerlib.js）
-  // 套用到其他張
+  // 套用到其他張（統一整包套用）
   const others = state.items.filter(it => it !== cur && !it.error).length;
-  const hasSt = !!(cur && cur.stickers.length);
-  const hasTx = hasText(cur);
-  const what = hasTx && hasSt ? '文字和圖片' : hasTx ? '文字' : hasSt ? '圖片' : '';
+  const hasEd = !!(cur && hasContent(cur));
   const U = unitOne(cur), ou = unitOf(state.items.filter(it => it !== cur && !it.error));
-  $('#applyDesc').textContent = !others ? `只選了一個。多選幾個照片或影片之後，可以把這${U}的設定複製過去。`
-    : !what ? `這${U}還沒有文字或圖片。先在「文字」或「圖片」加上去，再套用到其他${ou}。`
-    : `把當前這${U}的${what}套用到其他 ${others} ${ou}，原本的會被換掉。套用後每${ou}還是可以各自調整。`;
-  // 第一個按鈕：有圖片時出現（有字＝文字和圖片，沒字＝只套用圖片）；第二個按鈕：只套用文字（沒字就反灰）
-  const aa = $('#applyAll'), at = $('#applyText');
-  aa.hidden = !hasSt;
-  aa.textContent = hasTx ? '文字和圖片' : '套用圖片';
-  aa.disabled = !others || state.busy;
-  at.className = 'outline wide';   // 一個畫面只有一個米白主按鈕
-  at.style.flex = '1';
-  at.textContent = hasSt ? '只有文字' : '套用文字';
-  at.disabled = !others || !hasTx || state.busy;
+  $('#applyDesc').textContent = !others ? `只選了一個。多選幾個照片或影片之後，可以把這${U}的編輯複製過去。`
+    : !hasEd ? `這${U}還沒有編輯。先加上文字、簽名、圖片或貼紙，再套用到其他${ou}。`
+    : `把這${U}的編輯套用到其他 ${others} ${ou}，原本的會被換掉。套用後每${ou}還是可以各自調整。`;
+  const aa = $('#applyAll');
+  aa.hidden = false;
+  aa.textContent = '套用';
+  aa.disabled = !others || !hasEd || state.busy;
   renderPull(cur, others);
   // 儲存列
   const go = $('#go');
@@ -749,19 +757,15 @@ function renderPull(cur, others) {
     box.appendChild(b);
   }
   const src = state.items.find(it => it.id === state.pullFrom);
-  const sTx = hasText(src), sSt = !!(src && src.stickers.length);
-  const what = sTx && sSt ? '文字和圖片' : sTx ? '文字' : sSt ? '圖片' : '';
-  $('#pullDesc').textContent = !candidates.some(it => hasText(it) || it.stickers.length)
-    ? `其他${unitOf(candidates)}都還沒有文字或圖片。`
+  $('#pullDesc').textContent = !candidates.some(hasContent)
+    ? `其他${unitOf(candidates)}都還沒有編輯。`
     : !src ? `點一個縮圖，把它的編輯套用到這${unitOne(cur)}。`
-    : `把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的${what}套用到這${unitOne(cur)}，這${unitOne(cur)}原本的會被換掉。`;
+    : `把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的編輯套用到這${unitOne(cur)}，這${unitOne(cur)}原本的會被換掉。`;
   $('#pullBtns').hidden = !src;
-  const pa = $('#pullAll'), pt = $('#pullText');
-  pa.hidden = !sSt;
-  pa.textContent = sTx ? '文字和圖片' : '套用圖片';
-  pa.disabled = state.busy;
-  pt.textContent = sSt ? '只有文字' : '套用文字';
-  pt.disabled = !sTx || state.busy;
+  const pa = $('#pullAll');
+  pa.hidden = false;
+  pa.textContent = '套用';
+  pa.disabled = !src || !hasContent(src) || state.busy;
 }
 
 // 圖片分頁：這張照片上的梗圖，點一下選取
@@ -1168,24 +1172,28 @@ window.addEventListener('resize', () => { if (bodyH > BODY_H) setBodyH(Math.min(
 
 /* ---------- 套用到其他張：把這張的文字（和圖片）複製過去，之後每張還是各自獨立 ---------- */
 const hasText = it => !!(it && it.texts.some(t => (t.text || '').trim()));
-// 把 src 的編輯複製到 dst：withStickers＝文字和圖片（src 沒文字時只複製圖片，不清掉 dst 的字）、否則只有文字
-function copyEdit(src, dst, withStickers) {
+// 把 src 的編輯複製到 dst：預設整包套用（文字、簽名、圖片、貼紙一起換成 src 的）
+function copyEdit(src, dst, withStickers = true) {
   if (hasText(src)) {   // 所有文字一起複製（每串各自一份，之後各改各的）
     dst.texts = src.texts.filter(t => (t.text || '').trim()).map(t => Object.assign({}, t));
     const i = src.texts.filter(t => (t.text || '').trim()).indexOf(src.t);
     dst.t = dst.texts[i >= 0 ? i : dst.texts.length - 1];
+  } else if (withStickers) {
+    dst.t = newTextSettings();
+    dst.texts = [dst.t];
   }
   if (withStickers) {
-    // 圖片大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
+    // 圖片／簽名／貼紙大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
     const srcShort = Math.min(src.w, src.h) || 1, short = Math.min(dst.w, dst.h) || 1;
     dst.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, _r: null, id: nextId++, w: st.w * src.w / srcShort * short / (dst.w || 1) }));
   }
   dst.result = null;
+  drawThumb(dst);
 }
-const canCopy = (src, withStickers) => withStickers ? (hasText(src) || src.stickers.length > 0) : hasText(src);
+const canCopy = (src, withStickers = true) => withStickers ? (hasText(src) || src.stickers.length > 0) : hasText(src);
 
 // 把這張的編輯套用到其他張
-function applyToOthers(withStickers) {
+function applyToOthers(withStickers = true) {
   const src = state.items[state.cur];
   if (!src || !canCopy(src, withStickers)) return;
   let n = 0;
@@ -1201,7 +1209,7 @@ function applyToOthers(withStickers) {
 }
 
 // 從其他張拿編輯過來，套用到這張
-function pullFrom(withStickers) {
+function pullFrom(withStickers = true) {
   const dst = state.items[state.cur];
   const src = state.items.find(it => it.id === state.pullFrom);
   if (!dst || !src || src === dst || !canCopy(src, withStickers)) return;
@@ -1210,7 +1218,7 @@ function pullFrom(withStickers) {
   state.sel = null;
   resetPending();
   render();
-  toast(`已把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的${withStickers && src.stickers.length ? (hasText(src) ? '文字和圖片' : '圖片') : '文字'}套用到這${unitOne(dst)}`);
+  toast(`已把第 ${state.items.indexOf(src) + 1} ${unitOne(src)}的編輯套用到這${unitOne(dst)}`);
 }
 
 /* ---------- 設定 ---------- */
@@ -1339,6 +1347,7 @@ async function clearCurrentEdit() {
   it.texts = [it.t];
   it.stickers = [];
   it.result = null;
+  drawThumb(it);
   state.sel = null;
   controlsFor = null;   // 輸入框跟著清空
   resetPending();
@@ -1358,9 +1367,7 @@ $('#confirmOk').addEventListener('click', () => { $('#confirm').hidden = true; c
 $('#confirmCancel').addEventListener('click', () => { $('#confirm').hidden = true; });
 $('#confirm').addEventListener('click', e => { if (e.target.id === 'confirm') $('#confirm').hidden = true; });
 $('#applyAll').addEventListener('click', () => applyToOthers(true));
-$('#applyText').addEventListener('click', () => applyToOthers(false));
 $('#pullAll').addEventListener('click', () => pullFrom(true));
-$('#pullText').addEventListener('click', () => pullFrom(false));
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
 
 /* ---------- 面板：跟著手指拉（往下收起看完整照片、往上打開），放開後順順地滑到定位 ----------
