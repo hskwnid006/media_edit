@@ -31,13 +31,20 @@ async function readMeta(file) {
 }
 
 function isP3Profile(segs) {
-  const bytes = [];
-  for (const s of segs) for (let i = 18; i < s.length; i++) bytes.push(s[i]);   // 跳過標記和 "ICC_PROFILE\0" + 序號
-  const ascii = String.fromCharCode(...bytes.map(b => (b >= 32 && b < 127 ? b : 32)));
-  let utf16 = '';
-  for (let i = 0; i + 1 < bytes.length; i += 2) utf16 += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
-  let utf16b = '';
-  for (let i = 1; i + 1 < bytes.length; i += 2) utf16b += bytes[i] === 0 && bytes[i + 1] >= 32 && bytes[i + 1] < 127 ? String.fromCharCode(bytes[i + 1]) : ' ';
+  let ascii = '', utf16 = '', utf16b = '';
+  let prev = -1, idx = 0;
+  for (const s of segs) {
+    for (let i = 18; i < s.length; i++, idx++) {   // 跳過標記和 "ICC_PROFILE\0" + 序號
+      const b = s[i];
+      ascii += b >= 32 && b < 127 ? String.fromCharCode(b) : ' ';
+      if (idx > 0) {
+        const ch = prev === 0 && b >= 32 && b < 127 ? String.fromCharCode(b) : ' ';
+        if (idx & 1) utf16 += ch;
+        else utf16b += ch;
+      }
+      prev = b;
+    }
+  }
   return /Display P3/i.test(ascii + ' ' + utf16 + ' ' + utf16b);
 }
 

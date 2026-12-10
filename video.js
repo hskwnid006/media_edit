@@ -241,7 +241,7 @@ async function renderVideo(item, onProgress) {
   const fps = v.fps || 30, duration = v.duration || 1;
   const totalFrames = Math.max(1, Math.round(duration * fps));
   const decCfg = await vt.getDecoderConfig();
-  let encoder = null, ov = null, canvas = null, cctx = null, mode = '', err = null, done = 0, w = 0, h = 0;
+  let encoder = null, ov = null, canvas = null, cctx = null, mode = '', yuvBuf = null, yuvLayout = null, err = null, done = 0, w = 0, h = 0;
   const t0 = performance.now();
   const queue = [];
   const decoder = new VideoDecoder({ output: f => queue.push(f), error: e => { err = e; } });
@@ -271,6 +271,11 @@ async function renderVideo(item, onProgress) {
     if (!ov.empty && (frame.format === 'NV12' || frame.format === 'I420')) {
       mode = frame.format;
       prepareYuvOverlay(ov, cs.matrix, !!cs.fullRange);
+      const cw = Math.ceil(w / 2), ch = Math.ceil(h / 2);
+      yuvLayout = mode === 'NV12'
+        ? [{ offset: 0, stride: w }, { offset: w * h, stride: cw * 2 }]
+        : [{ offset: 0, stride: w }, { offset: w * h, stride: cw }, { offset: w * h + cw * ch, stride: cw }];
+      yuvBuf = new Uint8Array(w * h + cw * ch * 2);   // 整支影片共用同一塊緩衝區，避免每格配置十幾 MB 造成記憶體抖動
     } else {
       mode = 'canvas';
       canvas = makeCanvas(w, h); cctx = canvas.getContext('2d');
@@ -307,15 +312,9 @@ async function renderVideo(item, onProgress) {
         cctx.drawImage(ov.canvas, 0, 0);
         out = new VideoFrame(canvas, { timestamp: frame.timestamp, duration: dur });
       } else {
-        const nv12 = mode === 'NV12';
-        const cw = Math.ceil(w / 2), ch = Math.ceil(h / 2);
-        const layout = nv12
-          ? [{ offset: 0, stride: w }, { offset: w * h, stride: cw * 2 }]
-          : [{ offset: 0, stride: w }, { offset: w * h, stride: cw }, { offset: w * h + cw * ch, stride: cw }];
-        const buf = new Uint8Array(w * h + cw * ch * 2);
-        await frame.copyTo(buf, { layout });
-        compositeYuv8(buf, layout, ov, nv12);
-        out = new VideoFrame(buf, { format: mode, codedWidth: w, codedHeight: h, timestamp: frame.timestamp, duration: dur, colorSpace: frame.colorSpace.toJSON(), layout });
+        await frame.copyTo(yuvBuf, { layout: yuvLayout });
+        compositeYuv8(yuvBuf, yuvLayout, ov, mode === 'NV12');
+        out = new VideoFrame(yuvBuf, { format: mode, codedWidth: w, codedHeight: h, timestamp: frame.timestamp, duration: dur, colorSpace: frame.colorSpace.toJSON(), layout: yuvLayout });
       }
       encoder.encode(out, { keyFrame: done % Math.max(1, Math.round(fps * 2)) === 0 });
       out.close();
@@ -358,6 +357,7 @@ async function renderVideo(item, onProgress) {
     await keepAwake(false);
     if (ov && ov.canvas) freeCanvas(ov.canvas);
     freeCanvas(canvas);
+    yuvBuf = null;
   }
   const baseName = item.name.replace(/\.[^.]+$/, '') || 'video';
   return new File([output.target.buffer], `${baseName}_wm.mp4`, { type: 'video/mp4', lastModified: item.file.lastModified || Date.now() });

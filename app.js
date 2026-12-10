@@ -101,6 +101,11 @@ function hideToast() { clearTimeout(toastTimer); $('#toast').classList.remove('o
 })();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const getDpr = () => Math.min(3, window.devicePixelRatio || 1);
+function fmtStamp(d = new Date(), withSec = true) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${withSec ? p(d.getSeconds()) : ''}`;
+}
 function luminance(hex) {
   const n = parseInt(hex.slice(1), 16);
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -119,8 +124,141 @@ const P3_OK = (() => {
   } catch (e) { return false; }
 })();
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const measureCtx = makeCanvas(1, 1).getContext('2d');   // 共用的量測畫布，避免每次量文字寬度都建新 canvas
 function ctx2d(c, colorSpace = P3_OK ? 'display-p3' : 'srgb', extra = {}) { return c.getContext('2d', Object.assign({ colorSpace }, extra)); }
 function freeCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
+
+// 共用：把縮放狀態套用到畫布（編輯頁、畫簽名、去背頁、預覽頁統一使用）
+function applyZoomView(view, targetEl, boxEl, contentW, contentH) {
+  if (!boxEl || !targetEl) return;
+  view.scale = clamp(view.scale, 1, 6);
+  if (view.scale <= 1.01) {
+    view.scale = 1; view.tx = 0; view.ty = 0;
+  } else {
+    const maxX = Math.max(40, (contentW * view.scale - boxEl.clientWidth) / 2 + 40);
+    const maxY = Math.max(40, (contentH * view.scale - boxEl.clientHeight) / 2 + 40);
+    view.tx = clamp(view.tx, -maxX, maxX);
+    view.ty = clamp(view.ty, -maxY, maxY);
+  }
+  targetEl.style.transform = `translate3d(${view.tx.toFixed(1)}px, ${view.ty.toFixed(1)}px, 0) scale(${view.scale.toFixed(3)})`;
+}
+
+// 共用：兩指縮放、放大後單指拖曳移動、雙擊放大／還原（去背頁、預覽頁共用）
+function bindZoomGestures(boxEl, view, { onChange, onReset, canStart = () => true, wheel = false, doubleTapAtPointer = false }) {
+  const pts = new Map();
+  let mode = null, pan = null, pinch = null, lastTap = 0;
+  const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const midRel = (a, b) => {
+    const r = boxEl.getBoundingClientRect();
+    return { x: (a.x + b.x) / 2 - (r.left + r.width / 2), y: (a.y + b.y) / 2 - (r.top + r.height / 2) };
+  };
+  boxEl.addEventListener('pointerdown', e => {
+    if (!canStart(e)) return;
+    try { boxEl.setPointerCapture(e.pointerId); } catch (err) {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      mode = 'pan';
+      pan = { x0: e.clientX, y0: e.clientY, tx0: view.tx, ty0: view.ty, moved: false };
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      mode = 'pinch';
+      pinch = { d0: Math.max(10, dist2(a, b)), m0: midRel(a, b), s0: view.scale, tx0: view.tx, ty0: view.ty };
+    }
+  });
+  boxEl.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const ns = clamp(pinch.s0 * (Math.max(10, dist2(a, b)) / pinch.d0), 1, 6);
+      const m = midRel(a, b), ratio = ns / pinch.s0;
+      view.scale = ns;
+      view.tx = m.x - (pinch.m0.x - pinch.tx0) * ratio;
+      view.ty = m.y - (pinch.m0.y - pinch.ty0) * ratio;
+      onChange();
+    } else if (mode === 'pan' && pts.size === 1 && pan) {
+      const dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+      if (Math.hypot(dx, dy) > 5) pan.moved = true;
+      if (view.scale > 1.01) {
+        view.tx = pan.tx0 + dx;
+        view.ty = pan.ty0 + dy;
+        onChange();
+      }
+    }
+  });
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size === 0) {
+      if (mode === 'pan' && pan && !pan.moved) {
+        const now = Date.now();
+        if (now - lastTap < 320) {
+          lastTap = 0;
+          if (view.scale > 1.05) {
+            onReset();
+          } else if (doubleTapAtPointer) {
+            const r = boxEl.getBoundingClientRect();
+            view.scale = 2.5;
+            view.tx = (r.left + r.width / 2 - e.clientX) * 1.5;
+            view.ty = (r.top + r.height / 2 - e.clientY) * 1.5;
+            onChange();
+          } else {
+            view.scale = 2.5; view.tx = 0; view.ty = 0;
+            onChange();
+          }
+        } else lastTap = now;
+      }
+      mode = null; pan = null; pinch = null;
+    } else if (pts.size === 1 && mode === 'pinch') {
+      const [p] = [...pts.values()];
+      mode = 'pan';
+      pan = { x0: p.x, y0: p.y, tx0: view.tx, ty0: view.ty, moved: true };
+      pinch = null;
+    }
+  };
+  boxEl.addEventListener('pointerup', end);
+  boxEl.addEventListener('pointercancel', end);
+  if (wheel) {
+    boxEl.addEventListener('wheel', e => {
+      e.preventDefault();
+      const ns = clamp(view.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 1, 6);
+      const r = boxEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const ratio = ns / view.scale;
+      view.tx = (e.clientX - cx) - ((e.clientX - cx) - view.tx) * ratio;
+      view.ty = (e.clientY - cy) - ((e.clientY - cy) - view.ty) * ratio;
+      view.scale = ns;
+      onChange();
+    }, { passive: false });
+  }
+}
+
+// 共用：色票列建立與狀態同步（文字、簽名、拼貼邊框共用）
+function buildSwatches(container, colors, initialColor, onPick, labelPrefix = '') {
+  for (const c of colors) {
+    const b = document.createElement('button');
+    b.className = 'sw'; b.dataset.c = c; b.style.background = c;
+    b.setAttribute('aria-label', `${labelPrefix}顏色 ${c}`);
+    b.addEventListener('click', () => onPick(c));
+    container.appendChild(b);
+  }
+  const lab = document.createElement('label');
+  lab.className = 'sw custom';
+  lab.setAttribute('aria-label', `自己選${labelPrefix}顏色`);
+  lab.innerHTML = `${IC.drop}<input type="color">`;
+  const ci = lab.querySelector('input');
+  ci.value = colors.includes(initialColor) ? '#ff9500' : initialColor;
+  ci.addEventListener('input', () => onPick(ci.value.toLowerCase()));
+  container.appendChild(lab);
+}
+function syncSwatches(container, colors, currentColor, darkText = '#010102') {
+  container.querySelectorAll('.sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === currentColor));
+  const custom = container.querySelector('.sw.custom');
+  const isCustom = !colors.includes(currentColor);
+  custom.classList.toggle('on', isCustom);
+  custom.style.background = isCustom ? currentColor : '';
+  custom.style.color = isCustom ? (luminance(currentColor) > 0.5 ? darkText : '#fff') : '';
+  return custom;
+}
 
 /* ---------- 文字浮水印 ----------
    字的大小 = 短邊 × 大小%，所以不管照片解析度多少，看起來的比例都一樣（之後影片也用同一個公式）。
@@ -214,8 +352,7 @@ function paintText(ctx, L, s) {
 
 // 把「字」單獨畫在一小塊透明圖層上（含陰影）。原尺寸照片是一段一段處理的，每一段再把圖層疊上去（跟直接畫在照片上結果一樣）
 function watermarkLayer(W, H, s, colorSpace) {
-  const probe = makeCanvas(1, 1).getContext('2d');
-  const L = wmLayout(probe, W, H, s);
+  const L = wmLayout(measureCtx, W, H, s);
   if (!L) return null;
   const pad = Math.ceil(L.px * 1.1) + 8;   // 留給陰影、霓虹光暈的空間
   const left = Math.max(0, Math.floor(L.cx - L.boxW / 2 - pad)), right = Math.min(W, Math.ceil(L.cx + L.boxW / 2 + pad));
@@ -352,15 +489,18 @@ async function addFiles(fileList) {
     const t0 = newTextSettings();
     const item = { id: nextId++, file, name: file.name || 'photo.jpg', w: 0, h: 0, prev: null, thumb: null, t: t0, texts: [t0], stickers: [], result: null, error: null };   // texts：這張的每一串字；t：正在編輯的那一串
     try {
-      if (isVideoFile(file)) { await addVideoItem(item); throw null; }   // 影片：讀資訊和第一個畫面（video.js）
-      const d = await decodeImage(file);
-      item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
-      const k = Math.min(1, PREVIEW_MAX / Math.max(item.w, item.h));
-      const pc = makeCanvas(Math.max(1, Math.round(item.w * k)), Math.max(1, Math.round(item.h * k)));
-      ctx2d(pc).drawImage(d.img, 0, 0, pc.width, pc.height);
-      releaseImage(d);
-      item.prev = pc;
-    } catch (e) { if (e) item.error = e.message || '這個檔案打不開'; }
+      if (isVideoFile(file)) {
+        await addVideoItem(item);   // 影片：讀資訊和第一個畫面（video.js）
+      } else {
+        const d = await decodeImage(file);
+        item.w = d.img.naturalWidth; item.h = d.img.naturalHeight;
+        const k = Math.min(1, PREVIEW_MAX / Math.max(item.w, item.h));
+        const pc = makeCanvas(Math.max(1, Math.round(item.w * k)), Math.max(1, Math.round(item.h * k)));
+        ctx2d(pc).drawImage(d.img, 0, 0, pc.width, pc.height);
+        releaseImage(d);
+        item.prev = pc;
+      }
+    } catch (e) { item.error = (e && e.message) || '這個檔案打不開'; }
     item.thumb = makeThumb(item);
     state.items.push(item);
     state.loading--;
@@ -432,9 +572,8 @@ function drawThumb(item) {
 }
 
 function makeThumb(item) {
-  const c = makeCanvas(1, 1);
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
-  c.width = c.height = Math.round(62 * dpr);
+  const s = Math.round(62 * getDpr());
+  const c = makeCanvas(s, s);
   item.thumb = c;
   drawThumb(item);
   return c;
@@ -445,12 +584,12 @@ function freeItem(it) {
   if (it.kind === 'video') freeVideo(it);
 }
 
-async function removeItem(id) {
+async function removeItem(id, skipConfirm = false) {
   if (state.busy) return;
   const idx = state.items.findIndex(it => it.id === id);
   if (idx < 0) return;
   const target = state.items[idx];
-  if (hasContent(target)) {
+  if (!skipConfirm && hasContent(target)) {
     const noun = target.kind === 'video' ? '影片' : '照片';
     const u = unitOne(target);
     if (!await ask({ t: `刪除這${u}${noun}？`, d: `這${u}${noun}已經有編輯內容，刪除後不會保留。`, ok: '刪除', danger: true })) return;
@@ -611,18 +750,19 @@ function setProgress(done, total, frac) {
   $('#go').textContent = `處理中 ${Math.min(done + 1, total)}／${total}`;
 }
 
-async function shareFiles(files) {
-  if (!files || !files.length) return;
+async function shareOrDownload(files, { okMsg = '完成', failMsg = '沒有存成功，請再按一次', doneIcon = false } = {}) {
+  if (!files || !files.length) return false;
+  const notify = doneIcon ? toastDone : toast;
   // 只放檔案、不要加文字，iPhone 的分享選單才會出現「儲存影像」
   if (navigator.canShare && navigator.canShare({ files })) {
     try {
       await navigator.share({ files });
-      toast('完成');
-      state.pending = null; render();
+      notify(okMsg);
+      return true;
     } catch (e) {
-      if (e.name !== 'AbortError') toast('沒有存成功，請再按一次');
+      if (e.name !== 'AbortError') toast(failMsg);
+      return false;
     }
-    return;
   }
   // 電腦（沒有分享功能）：直接下載
   for (const f of files) {
@@ -631,8 +771,11 @@ async function shareFiles(files) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
-  toast(`已下載 ${files.length} 個檔案`);
-  state.pending = null; render();
+  notify(`已下載 ${files.length} 個檔案`);
+  return true;
+}
+async function shareFiles(files) {
+  if (await shareOrDownload(files)) { state.pending = null; render(); }
 }
 
 /* ---------- 畫面 ---------- */
@@ -666,12 +809,9 @@ function renderInner() {
   $('#empty').hidden = has || !onMain;
   $('#work').hidden = !has || !onMain;
   document.body.classList.toggle('on-page', !onMain);
-  document.body.classList.toggle('page-draw', state.page === 'draw');   // 畫簽名、我的簽名可以橫著用
-  document.body.classList.toggle('page-sigs', state.page === 'sigs');
   $('#clear').hidden = $('#home').hidden = !has || state.busy || state.loading > 0;
   if (blank) $('#clear').disabled = true;
   $('#backCol').hidden = $('#home').hidden || !state.items.some(it => it.id === state.fromCollage);   // 有從拼貼送來的那張才顯示
-  document.body.classList.toggle('working', has);
   document.body.classList.toggle('busy', state.busy);
   const okItems = state.items.filter(it => !it.error);
   const curForZoom = state.items[state.cur];
@@ -789,7 +929,7 @@ function renderStickerList(cur) {
   const box = $('#stickers');
   box.textContent = '';
   if (!cur) return;
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const dpr = getDpr();
   for (const st of cur.stickers) {
     if (st.sig || st.isLib) continue;   // 簽名在「簽名」分頁、貼紙在「貼紙」分頁
     if (!st.thumb) {
@@ -857,8 +997,7 @@ function hitSticker(s, p, W, H, tol) {
   return Math.abs(lx) <= g.hw + tol && Math.abs(ly) <= g.hh + tol;
 }
 function textBox(W, H) {
-  const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, T());
-  return L;
+  return wmLayout(measureCtx, W, H, T());
 }
 // 文字選取框左上角的刪除鈕位置
 function textDelPos(L, k) { const pad = 6 * k; return { x: L.cx - L.boxW / 2 - pad, y: L.cy - L.boxH / 2 - pad }; }
@@ -906,9 +1045,8 @@ function selectText(it, t) {
 }
 // 照片上這個點碰到哪一串字（上面的先）
 function hitTextAt(it, p, W, H, tol, k) {
-  const probe = makeCanvas(1, 1).getContext('2d');
   for (let i = it.texts.length - 1; i >= 0; i--) {
-    const L = wmLayout(probe, W, H, it.texts[i]);
+    const L = wmLayout(measureCtx, W, H, it.texts[i]);
     if (L && Math.abs(p.x - L.cx) <= L.boxW / 2 + tol * 1.5 && Math.abs(p.y - L.cy) <= Math.max(L.boxH / 2, 22 * k) + tol) return it.texts[i];
   }
   return null;
@@ -962,10 +1100,7 @@ function drawSelection(ctx, it, W, H) {
       ctx.setLineDash([]);
       const r = 13 * k;
       // 左上：刪除
-      ctx.fillStyle = '#EB5757'; ctx.beginPath(); ctx.arc(g.del.x, g.del.y, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2 * k; ctx.lineCap = 'round';
-      const q = r * 0.4;
-      ctx.beginPath(); ctx.moveTo(g.del.x - q, g.del.y - q); ctx.lineTo(g.del.x + q, g.del.y + q); ctx.moveTo(g.del.x + q, g.del.y - q); ctx.lineTo(g.del.x - q, g.del.y + q); ctx.stroke();
+      drawDelBtn(ctx, g.del.x, g.del.y, r, k);
       // 右下：旋轉＋縮放
       ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(g.rot.x, g.rot.y, r, 0, 7); ctx.fill();
       ctx.strokeStyle = '#1D1D1F'; ctx.lineWidth = 2 * k;
@@ -1022,18 +1157,7 @@ function snapRot(a) {
 const stageView = { scale: 1, tx: 0, ty: 0 };
 let stageZoomItemId = null, stageLastTap = 0;
 function applyStageZoom() {
-  const st = $('#stage');
-  if (!st) return;
-  stageView.scale = clamp(stageView.scale, 1, 6);
-  if (stageView.scale <= 1.01) {
-    stageView.scale = 1; stageView.tx = 0; stageView.ty = 0;
-  } else {
-    const maxX = Math.max(40, (cv.offsetWidth * stageView.scale - st.clientWidth) / 2 + 40);
-    const maxY = Math.max(40, (cv.offsetHeight * stageView.scale - st.clientHeight) / 2 + 40);
-    stageView.tx = clamp(stageView.tx, -maxX, maxX);
-    stageView.ty = clamp(stageView.ty, -maxY, maxY);
-  }
-  cv.style.transform = `translate3d(${stageView.tx.toFixed(1)}px, ${stageView.ty.toFixed(1)}px, 0) scale(${stageView.scale.toFixed(3)})`;
+  applyZoomView(stageView, cv, $('#stage'), cv.offsetWidth, cv.offsetHeight);
   const meta = $('#stageZoomMeta');
   if (meta) {
     meta.hidden = stageView.scale <= 1.04;
@@ -1097,7 +1221,7 @@ function hitAnything(p) {
   if (hitTextAt(it, p, W, H, tol, k)) return true;
   return it.stickers.some(s => hitSticker(s, p, W, H, tol));
 }
-// 照片設成可以上下捲（touch-action: pan-y）；手指一碰到文字或梗圖就擋掉捲動，讓拖曳、兩指縮放旋轉正常
+// 擋掉 iOS 預設的頁面捲動與縮放，讓拖曳物件與兩指縮放正常運作
 let touchEditing = false;
 cv.addEventListener('touchstart', e => {
   const t = e.touches[e.touches.length - 1];
@@ -1242,7 +1366,6 @@ cv.addEventListener('pointermove', e => {
 function endPointer(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
-  if (gesture && (gesture.mode === 'pinch' || gesture.mode === 'stage-pinch') && pointers.size === 1) { gesture.done = true; }
   if (pointers.size === 0) {
     const g = gesture;
     gesture = null;
@@ -1266,9 +1389,10 @@ window.addEventListener('resize', () => { if (bodyH > BODY_H) setBodyH(Math.min(
 const hasText = it => !!(it && it.texts.some(t => (t.text || '').trim()));
 // 把 src 的編輯複製到 dst：預設整包套用（文字、簽名、圖片、貼紙一起換成 src 的）
 function copyEdit(src, dst, withStickers = true) {
-  if (hasText(src)) {   // 所有文字一起複製（每串各自一份，之後各改各的）
-    dst.texts = src.texts.filter(t => (t.text || '').trim()).map(t => Object.assign({}, t));
-    const i = src.texts.filter(t => (t.text || '').trim()).indexOf(src.t);
+  const nonEmpty = src.texts.filter(t => (t.text || '').trim());
+  if (nonEmpty.length) {   // 所有文字一起複製（每串各自一份，之後各改各的）
+    dst.texts = nonEmpty.map(t => Object.assign({}, t));
+    const i = nonEmpty.indexOf(src.t);
     dst.t = dst.texts[i >= 0 ? i : dst.texts.length - 1];
   } else if (withStickers) {
     dst.t = newTextSettings();
@@ -1326,12 +1450,7 @@ function syncOutputs() {
   $('#sizeOut').textContent = String(T().size).padStart(2, '0');
   $('#opacityOut').textContent = `${T().opacity}%`;
   setRangeFill($('#size')); setRangeFill($('#opacity'));
-  document.querySelectorAll('.sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === T().color));
-  const custom = $('.sw.custom');
-  const isCustom = !COLORS.includes(T().color);
-  custom.classList.toggle('on', isCustom);
-  custom.style.background = isCustom ? T().color : '';
-  custom.style.color = isCustom ? (luminance(T().color) > 0.5 ? '#010102' : '#fff') : '';
+  syncSwatches($('#swatches'), COLORS, T().color);
   document.querySelectorAll('.chip[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === T().style));
 }
 
@@ -1355,20 +1474,7 @@ function buildControls() {
     b.addEventListener('click', () => { T().style = st.id; onSettingChange(); });
     chips.appendChild(b);
   }
-  const sw = $('#swatches');
-  for (const c of COLORS) {
-    const b = document.createElement('button');
-    b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', `顏色 ${c}`);
-    b.addEventListener('click', () => { T().color = c; onSettingChange(); });
-    sw.appendChild(b);
-  }
-  const lab = document.createElement('label');
-  lab.className = 'sw custom'; lab.setAttribute('aria-label', '自己選顏色');
-  lab.innerHTML = `${IC.drop}<input type="color">`;
-  const ci = lab.querySelector('input');
-  ci.value = COLORS.includes(T().color) ? '#ff9500' : T().color;
-  ci.addEventListener('input', () => { T().color = ci.value.toLowerCase(); onSettingChange(); });
-  sw.appendChild(lab);
+  buildSwatches($('#swatches'), COLORS, T().color, c => { T().color = c; onSettingChange(); });
   $('#text').addEventListener('input', e => { T().text = e.target.value; onSettingChange(); });
   $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('#size').addEventListener('input', e => { T().size = +e.target.value; onSettingChange(); });

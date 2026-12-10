@@ -84,7 +84,7 @@ function sizeCollage() {
   const [, rw, rh] = colRatio();
   const k = Math.min(wrap.width / rw, wrap.height / rh);
   const cw = Math.floor(rw * k), ch = Math.floor(rh * k);
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const dpr = getDpr();
   colCv.style.width = `${cw}px`; colCv.style.height = `${ch}px`;
   if (colCv.width !== Math.round(cw * dpr) || colCv.height !== Math.round(ch * dpr)) { colCv.width = Math.round(cw * dpr); colCv.height = Math.round(ch * dpr); }
   drawCollage();
@@ -134,7 +134,7 @@ function placePlus() {
 }
 // 版型的小圖
 function layoutIcon(rects, on) {
-  const dpr = Math.min(3, window.devicePixelRatio || 1), S = Math.round(30 * dpr);
+  const dpr = getDpr(), S = Math.round(30 * dpr);
   const c = makeCanvas(S, S), x = c.getContext('2d'), g = 1.5 * dpr;
   x.fillStyle = on ? '#FFFFFF' : '#6E6E73';
   for (const [rx, ry, rw, rh] of rects) x.fillRect(rx * (S - g) + g, ry * (S - g) + g, rw * (S - g) - g, rh * (S - g) - g);
@@ -161,11 +161,7 @@ function renderCollage() {
   const bw = $('#colBorder');
   bw.value = col.border; setRangeFill(bw);
   $('#colBorderOut').textContent = String(col.border).padStart(2, '0');
-  document.querySelectorAll('#colColors .sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === col.color));
-  const custom = $('#colColors .sw.custom'), isCustom = !COLLAGE_COLORS.includes(col.color);
-  custom.classList.toggle('on', isCustom);
-  custom.style.background = isCustom ? col.color : '';
-  custom.style.color = isCustom ? (luminance(col.color) > 0.5 ? '#1D1D1F' : '#fff') : '';
+  syncSwatches($('#colColors'), COLLAGE_COLORS, col.color, '#1D1D1F');
   // 最下面的按鈕
   const full = colFilled() === col.n;
   $('#colReset').disabled = col.busy || colIsDefault();
@@ -376,8 +372,7 @@ async function colMake() {
       enc.addRows(x.getImageData(0, y, W, h, { colorSpace }).data, h);
       await tick();
     }
-    const t = new Date(), p = n => String(n).padStart(2, '0');
-    col.result = new File([enc.finish()], `collage_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+    col.result = new File([enc.finish()], `collage_${fmtStamp()}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
     toastDone('拼好了');
   } catch (e) {
     console.warn(e);
@@ -406,7 +401,7 @@ async function colBackFromEditor() {
   const it = state.items.find(x => x.id === state.fromCollage);
   if (it && hasContent(it) && !await ask({ t: '回到拼貼？', d: '這張拼貼上加的文字、簽名和圖片不會留下來。', ok: '回到拼貼', danger: true })) return;
   pauseVideo();
-  if (it) removeItem(it.id);
+  if (it) await removeItem(it.id, true);
   state.fromCollage = null;
   if (!state.items.length) state.editing = false;   // 編輯頁沒有別的東西：之後從拼貼按返回是回首頁
   showPage('collage');
@@ -445,20 +440,7 @@ function openCollage() { if (state.busy) return; pauseVideo(); showPage('collage
     rt.appendChild(b);
   });
   $('#colBorder').addEventListener('input', e => { col.border = +e.target.value; colChanged(true); });
-  const sw = $('#colColors');
-  for (const c of COLLAGE_COLORS) {
-    const b = document.createElement('button');
-    b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', `邊框顏色 ${c}`);
-    b.addEventListener('click', () => { col.color = c; colChanged(true); });
-    sw.appendChild(b);
-  }
-  const lab = document.createElement('label');
-  lab.className = 'sw custom'; lab.setAttribute('aria-label', '自己選邊框顏色');
-  lab.innerHTML = `${IC.drop}<input type="color">`;
-  const ci = lab.querySelector('input');
-  ci.value = COLLAGE_COLORS.includes(col.color) ? '#ff9500' : col.color;
-  ci.addEventListener('input', () => { col.color = ci.value.toLowerCase(); colChanged(true); });
-  sw.appendChild(lab);
+  buildSwatches($('#colColors'), COLLAGE_COLORS, col.color, c => { col.color = c; colChanged(true); }, '邊框');
   $('#colFile').addEventListener('change', async e => { colPickDone(); const at = col.pickFor; col.pickFor = -1; await colAddFiles(e.target.files, at); e.target.value = ''; });
   $('#colFile').addEventListener('cancel', colPickDone);
   // 編輯頁左上的「返回拼貼」（這張是從拼貼送過去的才會出現）

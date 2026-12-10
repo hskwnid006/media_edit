@@ -54,7 +54,6 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .topbar .tl{display:flex;align-items:center;gap:8px}
 .zoommeta{pointer-events:none;color:var(--s400);font-size:12px;padding:0 4px;white-space:nowrap}
 .topbar .zoommeta{height:26px;padding:0 10px;border-radius:13px;background:var(--s900);color:var(--s300);display:inline-flex;align-items:center}
-.topbar .zoommeta[hidden]{display:none}
 .topbar .pill{background:var(--s900);color:var(--s50)}
 .topbar .pill:disabled{background:var(--s900);color:var(--s700);font-weight:400}
 .pill:disabled{opacity:.4}
@@ -234,7 +233,7 @@ body.has-vbar #toast{bottom:calc(var(--sheetH) + var(--kb) + 66px)}
 .page{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);max-width:600px;margin:0 auto}
 .pagebar{position:relative;z-index:1;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:var(--topgap) 14px 0;min-height:42px}
 .pagebar .sp{flex:1}
-.pagebar .pill{background:var(--s900);color:var(--s50);gap:4px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.pagebar .pill{background:var(--s900);color:var(--s50);gap:4px;box-shadow:none}
 /* 我的簽名右上角：匯入一直是藍色（可以按）；匯出有簽名才變藍色，沒有簽名時是灰的、不能按 */
 .pagebar .pill.solid{background:var(--primary);color:var(--on-primary);font-weight:600}
 .pagebar .pill.solid:active{background:var(--primary-press)}

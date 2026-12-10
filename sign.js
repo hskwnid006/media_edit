@@ -115,6 +115,7 @@ function drawSigInk(ctx, s, k, color) {
     tx.globalCompositeOperation = 'source-in';
     tx.fillStyle = color; tx.fillRect(0, 0, w, h);
     ctx.drawImage(t, 0, 0);
+    freeCanvas(t);
     return;
   }
   inkStyle(ctx, color);
@@ -141,7 +142,10 @@ function drawSigSticker(ctx, st, W) {
   const dw = st.w * W, dh = dw * st.ar;
   const px = clamp(Math.round(dw / 4) * 4, 8, SIG_RASTER_MAX);
   const key = `${px}|${st.color}|${sigReady(st.sig)}`;
-  if (!st._r || st._r.key !== key) st._r = { key, c: sigCanvas(st.sig, px, st.color) };
+  if (!st._r || st._r.key !== key) {
+    if (st._r) freeCanvas(st._r.c);
+    st._r = { key, c: sigCanvas(st.sig, px, st.color) };
+  }
   ctx.globalAlpha = clamp(st.opacity / 100, 0, 1);
   ctx.drawImage(st._r.c, -dw / 2, -dh / 2, dw, dh);
 }
@@ -158,7 +162,7 @@ function addSigToItem(s) {
   // 右下角已經有文字：放在文字上面
   const brText = it.texts.find(t => (t.text || '').trim() && t.pos === 'br');
   if (brText) {
-    const L = wmLayout(makeCanvas(1, 1).getContext('2d'), W, H, brText);
+    const L = wmLayout(measureCtx, W, H, brText);
     if (L) cy = L.cy - L.boxH / 2 - m * 0.5 - hpx / 2;
   }
   const st = {
@@ -188,7 +192,7 @@ function targetSig() {
 /* ---------- 編輯頁的「簽名」分頁 ---------- */
 function sigThumb(s) {
   if (!sig.thumbs.has(s.id)) {
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = getDpr();
     sig.thumbs.set(s.id, sigFit(s, Math.round(84 * dpr), Math.round(56 * dpr), SIG_INK));
   }
   const src = sig.thumbs.get(s.id), c = makeCanvas(src.width, src.height);
@@ -224,11 +228,7 @@ function renderSigTab(cur) {
   const colorOk = !!st && !(st.sig.kind === 'img' && st.sig.mono === false);   // 保留原本顏色的照片簽名不能換顏色
   $('#sigSwatches').classList.toggle('off', !!st && !colorOk);
   document.querySelectorAll('#sigSwatches .sw').forEach(b => { b.disabled = !colorOk || state.busy; });
-  document.querySelectorAll('#sigSwatches .sw[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === look.color));
-  const custom = $('#sigSwatches .sw.custom'), isCustom = !COLORS.includes(look.color);
-  custom.classList.toggle('on', isCustom);
-  custom.style.background = isCustom ? look.color : '';
-  custom.style.color = isCustom ? (luminance(look.color) > 0.5 ? '#010102' : '#fff') : '';
+  const custom = syncSwatches($('#sigSwatches'), COLORS, look.color);
   custom.querySelector('input').disabled = !colorOk || state.busy;
 }
 function setSigLook(patch) {
@@ -264,7 +264,7 @@ function renderSigs() {
   $('#sigNew').disabled = n >= SIG_MAX;
   const grid = $('#sigGrid');
   grid.textContent = '';
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const dpr = getDpr();
   for (const s of sig.list) {
     const card = document.createElement('div');
     card.className = 'sigcard';
@@ -293,16 +293,17 @@ function renderSigs() {
 }
 async function openSigPreview(s) {
   if (typeof openCanvasZoom !== 'function') return;
-  const e = sigImg(s);
-  if (!e.ready) {
+  sigImg(s);
+  const e = sigImgs.get(s.id);
+  if (!e || !e.ready) {
     await new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => { e.img = img; e.ready = true; resolve(); };
+      img.onload = () => { if (e) { e.img = img; e.ready = true; } resolve(); };
       img.onerror = reject;
       img.src = s.img;
     }).catch(() => {});
   }
-  if (!e.ready || !e.img.naturalWidth) { toast('簽名載入中，請稍後再試'); return; }
+  if (!e || !e.ready || !e.img.naturalWidth) { toast('簽名載入中，請稍後再試'); return; }
   const w = e.img.naturalWidth, h = e.img.naturalHeight;
   const cv = makeCanvas(w, h);
   const ctx = cv.getContext('2d');
@@ -363,13 +364,11 @@ function pngReadText(u8, key) {
   }
   return null;
 }
-const sigFileName = (s, i) => {
-  const d = new Date(s.created || Date.now()), p = n => String(n).padStart(2, '0');
-  return `signature-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${i ? '-' + (i + 1) : ''}.png`;
-};
+const sigFileName = (s, i) => `signature-${fmtStamp(new Date(s.created || Date.now()), false).replace('_', '-')}${i ? '-' + (i + 1) : ''}.png`;
 async function makeSigFile(s) {
   const c = sigFit(s, SIG_EXPORT_W, Math.max(1, Math.round(SIG_EXPORT_W * (s.h / s.w))), SIG_EXPORT_INK, 0);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  freeCanvas(c);
   if (!blob) throw new Error('png');
   const data = s.kind === 'img'
     ? { v: 1, id: s.id, created: s.created, kind: 'img', mono: s.mono, opacity: s.opacity, w: s.w, h: s.h, img: s.img }
@@ -388,19 +387,7 @@ async function exportSigs(list) {
   let files;
   try { files = await Promise.all(list.map(sigFile)); } catch (e) { toast('匯出失敗，請再試一次'); return; }
   files = files.map((f, i) => (list.length > 1 ? new File([f], sigFileName(list[i], i), { type: f.type }) : f));
-  if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files }); toastDone('匯出好了'); }
-    catch (e) { if (e.name !== 'AbortError') toast('沒有匯出成功，請再按一次'); }
-    return;
-  }
-  // 電腦（沒有分享功能）：直接下載
-  for (const f of files) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(f); a.download = f.name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  }
-  toastDone(`已下載 ${files.length} 個檔案`);
+  await shareOrDownload(files, { okMsg: '匯出好了', failMsg: '沒有匯出成功，請再按一次', doneIcon: true });
 }
 
 // 「匯入」：這個 App 匯出的備份檔 → 直接還原；一般照片（拍的、相簿裡的、別的 App 畫的）→ 進去背頁（cutout.js）
@@ -444,17 +431,7 @@ const PEN_UNIT = 2.5;   // 粗細滑桿 1 格 = 畫紙 2.5 單位
 const draw = { strokes: [], redo: [], cur: null, w: 6, op: loadDrawOpacity(), dpr: 1, k: 1, ph: 1600, editing: null, start: '[]', view: { scale: 1, tx: 0, ty: 0 } };
 function applyPadZoom() {
   const paper = $('#paper');
-  if (!paper) return;
-  draw.view.scale = clamp(draw.view.scale, 1, 6);
-  if (draw.view.scale <= 1.01) {
-    draw.view.scale = 1; draw.view.tx = 0; draw.view.ty = 0;
-  } else {
-    const maxX = Math.max(40, (paper.clientWidth * draw.view.scale - paper.clientWidth) / 2 + 40);
-    const maxY = Math.max(40, (paper.clientHeight * draw.view.scale - paper.clientHeight) / 2 + 40);
-    draw.view.tx = clamp(draw.view.tx, -maxX, maxX);
-    draw.view.ty = clamp(draw.view.ty, -maxY, maxY);
-  }
-  pad.style.transform = `translate3d(${draw.view.tx.toFixed(1)}px, ${draw.view.ty.toFixed(1)}px, 0) scale(${draw.view.scale.toFixed(3)})`;
+  applyZoomView(draw.view, pad, paper, paper ? paper.clientWidth : 0, paper ? paper.clientHeight : 0);
   const meta = $('#padZoomMeta');
   if (meta) {
     meta.hidden = draw.view.scale <= 1.04;
@@ -491,14 +468,14 @@ function sizePad() {
   if (pw < 10 || ph < 10) return;
   const paper = $('#paper');
   paper.style.width = `${pw}px`; paper.style.height = `${ph}px`;
-  draw.dpr = Math.min(3, window.devicePixelRatio || 1);
+  draw.dpr = getDpr();
   pad.width = Math.round(pw * draw.dpr); pad.height = Math.round(ph * draw.dpr);
   draw.k = pw / PAPER_W;
   draw.ph = ph / draw.k;   // 畫紙高度（單位）
   redrawPad();
 }
 function padSizeWrong() {
-  const { pw, ph } = paperSize(), dpr = Math.min(3, window.devicePixelRatio || 1);
+  const { pw, ph } = paperSize(), dpr = getDpr();
   return pw >= 10 && (Math.abs(pad.width - Math.round(pw * dpr)) > 1 || Math.abs(pad.height - Math.round(ph * dpr)) > 1 || dpr !== draw.dpr);
 }
 function redrawPad() {
@@ -743,20 +720,7 @@ function ask({ t, d, ok, cancel = '取消', danger = false }) {
   const onLand = () => { if (land.matches) { pauseVideo(); finishStuckStroke(); } onTurn(); };
   if (land.addEventListener) land.addEventListener('change', onLand);
   // 編輯頁「簽名」分頁的顏色、透明度
-  const sw = $('#sigSwatches');
-  for (const c of COLORS) {
-    const b = document.createElement('button');
-    b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', `顏色 ${c}`);
-    b.addEventListener('click', () => setSigLook({ color: c }));
-    sw.appendChild(b);
-  }
-  const lab = document.createElement('label');
-  lab.className = 'sw custom'; lab.setAttribute('aria-label', '自己選顏色');
-  lab.innerHTML = `${IC.drop}<input type="color">`;
-  const ci = lab.querySelector('input');
-  ci.value = COLORS.includes(sig.style.color) ? '#ff9500' : sig.style.color;
-  ci.addEventListener('input', () => setSigLook({ color: ci.value.toLowerCase() }));
-  sw.appendChild(lab);
+  buildSwatches($('#sigSwatches'), COLORS, sig.style.color, c => setSigLook({ color: c }));
   $('#sigOpacity').addEventListener('input', e => setSigLook({ opacity: +e.target.value }));
   $('#sigsBack').innerHTML = IC_SIG.back;   // 返回只用圖示（‹）
   $('#drawCancel').innerHTML = IC_SIG.back;   // 返回（‹）＝不存，回到剛剛的畫面
