@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261214_P0">
+<meta name="app-version" content="20261214_P1">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -24,7 +24,7 @@
 <body>
 <!-- 還沒選照片 -->
 <section id="empty" class="empty">
-  <p class="lbl" id="homeVer">Media Edit · 20261214_P0</p>
+  <p class="lbl" id="homeVer">Media Edit · 20261214_P1</p>
   <h1>媒體編輯</h1>
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
   <button class="primary" id="pick">編輯照片或影片</button>
@@ -62,10 +62,11 @@
   <div class="sheet" id="sheet">
     <div class="sheet-hd" id="sheetHd">
       <button class="grab" id="grab" aria-label="收起或拉開面板"><i></i></button>
-      <div class="thumbs" id="thumbs"></div>
     </div>
 
+    <!-- 縮圖列、分頁列、選項一起捲（使用者 2026/12/14：面板變矮後不要被固定的分頁列卡住）；只有最上面的把手固定 -->
     <div class="sheet-body" id="sheetBody">
+      <div class="thumbs" id="thumbs"></div>
       <div class="tabs" role="tablist">
         <button class="tab on" data-tab="text" role="tab">文字</button>
         <button class="tab" data-tab="sig" role="tab">簽名</button>

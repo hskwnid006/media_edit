@@ -1147,14 +1147,14 @@ function drawSelection(ctx, it, W, H) {
   ctx.restore();
 }
 
-const BODY_H = 250;     // 面板內容區的一般高度（完成編輯按鈕在內容最後面，要往上拉或往下捲才看得到）
+const BODY_H = 214;     // 面板內容區的一般高度（含縮圖列；2026/12/14 使用者選「方案 1」從 250＋縮圖列調矮，照片變大）
 const MIN_PHOTO = 120;  // 面板拉到最高時，照片區至少留這麼高（從左上「1 / 3」下面算起）
 // 面板最高一段：剛好讓「文字」分頁的選項全部看得到（下面不留多餘空白）；螢幕太小時，最多到照片只剩一小塊
 let textNaturalH = 340;   // 文字分頁內容的實際高度（在畫面上量）
 function measureTextNatural() {
   const pn = $('[data-panel=text]');
   if ($('#work').hidden || pn.hidden) return;
-  textNaturalH = $('.tabs').offsetHeight + pn.offsetHeight + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);   // 拉到最高：文字選項＋完成編輯按鈕都看得到
+  textNaturalH = $('#thumbs').offsetHeight + $('.tabs').offsetHeight + pn.offsetHeight + ($('#bar').hidden ? 0 : $('#bar').offsetHeight);   // 拉到最高：縮圖、文字選項＋完成編輯按鈕都看得到
 }
 function screenMaxBodyH() {
   const top = $('.topbar').getBoundingClientRect().bottom + MIN_PHOTO;
@@ -1602,7 +1602,7 @@ $('#confirmCancel').addEventListener('click', () => { $('#confirm').hidden = tru
 $('#confirm').addEventListener('click', e => { if (e.target.id === 'confirm') $('#confirm').hidden = true; });
 $('#applyAll').addEventListener('click', () => applyToOthers(true));
 $('#pullAll').addEventListener('click', () => pullFrom(true));
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); $('#sheetBody').scrollTop = 0; }));   // 換分頁後回到最上面
 
 /* ---------- 面板：跟著手指拉（往下收起看完整照片、往上打開），放開後順順地滑到定位 ----------
    內容區固定高度（BODY_H），不管哪個分頁照片都一樣大；文字分頁放不下的選項在裡面上下滑。 */
