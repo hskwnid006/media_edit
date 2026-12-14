@@ -158,7 +158,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .sgi.on{box-shadow:0 0 0 2px var(--s950),0 0 0 3.5px var(--s50)}
 .sgi.add{width:56px;background:transparent;box-shadow:inset 0 0 0 1px var(--s800);color:var(--s400);display:flex;align-items:center;justify-content:center}
 .sgi:disabled{opacity:.4}
-#sigOpts.off{opacity:.35}
+#sigOpts.off,#imgOpts.off{opacity:.35}
 
 /* 套用 */
 .panel[data-panel=apply]{padding:2px 0 6px}
@@ -170,6 +170,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .panel[data-panel=stk] .imgrow{padding:5px 0 2px;align-items:center}
 .panel[data-panel=stk] .imgrow .primary,.panel[data-panel=stk] .imgrow .outline{min-height:40px;flex-shrink:0}
 .stktabhint{margin:0;flex:1;min-width:0;color:var(--s400);font-size:12px;line-height:1.35}
+.stkop{flex:1;min-width:0;gap:10px}
+.stkop output{flex:0 0 38px}
 .applybtns{display:flex;gap:10px}
 .applybtns .primary{flex:1}
 .outline.wide{flex:1}

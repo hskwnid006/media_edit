@@ -425,6 +425,7 @@ function drawStickers(ctx, W, H, list) {
     ctx.translate(s.cx * W, s.cy * H);
     ctx.rotate(s.rot);
     if (s.sig) { drawSigSticker(ctx, s, W); ctx.restore(); continue; }   // 我的簽名（sign.js）：照這個大小重新畫筆跡
+    ctx.globalAlpha = clamp((s.opacity ?? 100) / 100, 0, 1);   // 圖片／貼紙的透明度（舊資料沒有這個欄位＝100%）
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     if (!s.shape || s.shape === 'rect') {
@@ -826,7 +827,7 @@ function renderInner() {
     if (controlsFor !== null) { controlsFor = null; loadControls(); }
     $('#text').value = '';
     renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null);
-    $('#delSticker').hidden = true; $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null);
+    $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null); renderLayerOpacity(null);
     if (typeof renderSigTab === 'function') renderSigTab(null);
     if (typeof renderStkTab === 'function') renderStkTab(null);
     renderPull(null, 0);
@@ -842,12 +843,11 @@ function renderInner() {
   renderThumbs();
   drawPreview();
   syncTimeline();
-  // 圖片
-  const selSticker = !!(state.sel && state.sel.type === 'sticker' && cur && cur.stickers.some(s => s.id === state.sel.id && !s.sig && !s.isLib));
-  $('#delSticker').hidden = !selSticker || state.busy;
+  // 圖片（刪除用照片上左上角的紅叉）
   $('#addSticker').disabled = state.busy || !cur || !cur.prev;
   $('#stickCount').textContent = `Images · ${cur ? cur.stickers.filter(s => !s.sig && !s.isLib).length : 0}`;
   renderStickerList(cur);
+  renderLayerOpacity(cur);
   if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
   if (typeof renderStkTab === 'function') renderStkTab(cur);   // 貼紙分頁（stickerlib.js）
   // 套用到其他張（統一整包套用）
@@ -924,6 +924,40 @@ function renderPull(cur, others) {
   pa.disabled = !src || !hasContent(src) || state.busy;
 }
 
+/* 圖片／貼紙分頁的透明度（跟簽名分頁一樣）：調的是選中的那一個；沒選的話，就是這張照片上最後放的那一個 */
+const LAYER_KINDS = {
+  img: { match: s => !s.sig && !s.isLib, row: '#imgOpts', input: '#imgOpacity', out: '#imgOpacityOut' },
+  stk: { match: s => !!s.isLib, row: '#stkOpts', input: '#stkOpacity', out: '#stkOpacityOut' },
+};
+function layerTarget(kind, cur = state.items[state.cur]) {
+  if (!cur) return null;
+  const { match } = LAYER_KINDS[kind];
+  const sel = state.sel && state.sel.type === 'sticker' ? cur.stickers.find(s => s.id === state.sel.id) : null;
+  if (sel && match(sel)) return sel;
+  return [...cur.stickers].reverse().find(match) || null;
+}
+function renderLayerOpacity(cur) {
+  for (const kind of Object.keys(LAYER_KINDS)) {
+    const k = LAYER_KINDS[kind], st = layerTarget(kind, cur), v = st ? (st.opacity ?? 100) : 100;
+    if (kind === 'stk') {   // 貼紙：照片上有貼紙才出現滑桿，取代說明小字
+      $(k.row).hidden = !st;
+      $('#stkTabHint').hidden = !!st;
+    } else $(k.row).classList.toggle('off', !st);
+    const r = $(k.input);
+    r.disabled = !st || state.busy;
+    r.value = v;
+    $(k.out).textContent = `${v}%`;
+    setRangeFill(r);
+  }
+}
+function setLayerOpacity(kind, v) {
+  const st = layerTarget(kind);
+  if (!st || state.busy) return;
+  st.opacity = v;
+  invalidate();
+  render();
+}
+
 // 圖片分頁：這張照片上的梗圖，點一下選取
 function renderStickerList(cur) {
   const box = $('#stickers');
@@ -941,6 +975,7 @@ function renderStickerList(cur) {
     const b = document.createElement('button');
     b.className = 'stk' + (state.sel && state.sel.id === st.id ? ' on' : '');
     b.setAttribute('aria-label', '選這張圖片');
+    st.thumb.style.opacity = String((st.opacity ?? 100) / 100);
     b.appendChild(st.thumb);
     b.addEventListener('click', () => { state.sel = { type: 'sticker', id: st.id }; render(); });
     box.appendChild(b);
@@ -1533,7 +1568,8 @@ $('#stickerFile').addEventListener('change', async e => {
   await addStickers(e.target.files);
   e.target.value = '';
 });
-$('#delSticker').addEventListener('click', () => { if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id); });
+$('#imgOpacity').addEventListener('input', e => setLayerOpacity('img', +e.target.value));
+$('#stkOpacity').addEventListener('input', e => setLayerOpacity('stk', +e.target.value));
 // 清除：只把這張的文字、簽名和圖片拿掉（照片本身還在），先確認
 async function clearCurrentEdit() {
   const it = state.items[state.cur];
@@ -1698,7 +1734,7 @@ render();
 // 給自動測試用（不會連到任何地方）
 window.__wm = {
   addFiles, addStickers, processAll, save, state, get settings() { return T(); }, get defaults() { return S; }, drawWatermark, wmLayout, readExif, readMeta, P3_OK,
-  setStripPixels: n => { STRIP = n; }, enterEditor, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape, stageView, resetStageZoom,
+  setStripPixels: n => { STRIP = n; }, enterEditor, checkViewport, fullH, get fullPx() { return fullPx; }, deleteText, addText, onSettingChange, render, applyToOthers, pullFrom, renderFull, seekPreview: (t) => { const it = state.items[state.cur]; if (it && it.kind === 'video') { it.v.t = t; return seekPreview(it, t); } }, reloadControls: () => loadControls(), cycleShape, removeSticker, stageView, resetStageZoom,
 };
 
 /* ---------- 離線與自動更新 ---------- */

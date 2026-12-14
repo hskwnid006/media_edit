@@ -351,8 +351,7 @@ function renderStkTab(cur) {
     box.appendChild(b);
   }
   $('#stkTabPaste').disabled = state.busy || !cur || !cur.prev;
-  $('#delLibStk').hidden = !selSt || state.busy;
-  $('#stkTabHint').hidden = !!(selSt && !state.busy);
+  renderLayerOpacity(cur);   // 照片上有貼紙時，說明小字換成透明度滑桿（app.js）；刪除用照片上左上角的紅叉
 }
 
 function openStksPage(from = 'home') {
@@ -429,9 +428,6 @@ function closeStkZoom() { $('#stkZoom').hidden = true; stkZoomRec = null; resetS
   });
   $('#stkPasteBtn').addEventListener('click', () => stkPaste(false));
   $('#stkTabPaste').addEventListener('click', () => stkPaste(true));
-  $('#delLibStk').addEventListener('click', () => {
-    if (state.sel && state.sel.type === 'sticker') removeSticker(state.sel.id);
-  });
   stkLoadAll();
 })();
 

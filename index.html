@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261210_P0">
+<meta name="app-version" content="20261214_P0">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -24,7 +24,7 @@
 <body>
 <!-- 還沒選照片 -->
 <section id="empty" class="empty">
-  <p class="lbl" id="homeVer">Media Edit · 20261210_P0</p>
+  <p class="lbl" id="homeVer">Media Edit · 20261214_P0</p>
   <h1>媒體編輯</h1>
   <p class="lead">在照片和影片上加文字、簽名和圖片。<br>一次 1～5 個，只在這支手機處理。</p>
   <button class="primary" id="pick">編輯照片或影片</button>
@@ -111,10 +111,13 @@
       <div class="panel" data-panel="img" hidden>
         <div class="imgrow">
           <button class="outline" id="addSticker"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>加入圖片</span></button>
-          <button class="outline danger" id="delSticker" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button>
         </div>
         <p class="lbl" id="stickCount">Images · 0</p>
         <div class="stickers" id="stickers"></div>
+        <div class="grid" id="imgOpts">
+          <span class="lbl">Opacity</span>
+          <div class="num"><input id="imgOpacity" type="range" min="10" max="100" step="5" aria-label="圖片透明度"><output id="imgOpacityOut" class="mono"></output></div>
+        </div>
       </div>
 
       <!-- 貼紙：第一格「＋」管理或新增，其他是已收好的貼紙，點一下貼到這張 -->
@@ -123,7 +126,8 @@
         <div class="imgrow">
           <button class="primary" id="stkTabPaste"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg><span>從剪貼簿貼上</span></button>
           <p class="stktabhint" id="stkTabHint">在「照片」長按人物按「拷貝」，再點左方貼上</p>
-          <button class="outline danger" id="delLibStk" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button>
+          <!-- 照片上有貼紙時：說明小字換成透明度滑桿（使用者 2026/12/14 選的 B 款，完成編輯不用捲） -->
+          <div class="num stkop" id="stkOpts" hidden><input id="stkOpacity" type="range" min="10" max="100" step="5" aria-label="貼紙透明度"><output id="stkOpacityOut" class="mono"></output></div>
         </div>
       </div>
 
