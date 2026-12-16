@@ -349,13 +349,18 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title,#fltp .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
 #cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child,#fltp .pagebar>.pill:last-child{margin-left:auto}
 /* 濾鏡頁：照片底是素色（不是去背的灰白格），左上角小標籤顯示「原圖」或濾鏡名稱 */
-.fltwrap{margin:8px 8px 0;border-radius:14px;background:var(--s900);box-shadow:none;touch-action:none;-webkit-touch-callout:none}
-.fltbar{flex-shrink:0;display:flex;align-items:center;gap:14px;padding:12px 20px 0}
+/* 濾鏡頁：照片盡量大（使用者 2026/12/17）。照片從狀態列下 12px 開始（避開 iOS 26 的系統模糊），返回／換照片浮在照片上；左右不留邊 */
+#fltp .pagebar{position:absolute;left:0;right:0;top:env(safe-area-inset-top);z-index:3}
+#fltp .pagebar .title{top:calc(var(--topgap) + 2px);bottom:auto;height:30px;padding:0 14px;border-radius:15px;background:rgba(226,226,229,.88);font-size:15px}
+.fltwrap{margin:12px 0 0;border-radius:0;background:var(--bg);box-shadow:none;touch-action:none;-webkit-touch-callout:none}
+.fltwrap .cutadd{top:64px;left:12px;right:12px;bottom:12px}
+.fltbar{flex-shrink:0;display:flex;align-items:center;gap:14px;padding:8px 20px 0}
 .fltbar .opts{flex:0 0 auto;margin:0;padding:0;max-width:45%}
 .fltbar .num{flex:1;min-width:0}
-#fltp .pagefoot{padding-top:10px}
+#fltp .pagefoot{padding-top:8px;padding-bottom:max(12px, env(safe-area-inset-bottom))}
+#fltp .pagefoot .primary{min-height:46px;border-radius:23px}
 #fltCanvas{display:block;pointer-events:none}
-.flttag{position:absolute;left:10px;top:10px;height:24px;line-height:24px;padding:0 10px;border-radius:12px;background:rgba(29,29,31,.72);color:#fff;font-size:11.5px;pointer-events:none}
+.flttag{position:absolute;left:12px;bottom:12px;height:24px;line-height:24px;padding:0 10px;border-radius:12px;background:rgba(29,29,31,.72);color:#fff;font-size:11.5px;pointer-events:none}
 body.flt-busy .fltbar{pointer-events:none;opacity:.45}
 body.flt-none .fltbar{opacity:.4;pointer-events:none}
 /* 貼紙透明格子底與卡片預覽 */
