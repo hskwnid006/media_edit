@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="20261217_P0">
+<meta name="app-version" content="20261217_P1">
 <!-- 隱私：只允許載入這個網站自己的檔案；不能連到任何其他網站（沒有 CDN、沒有分析或追蹤） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -24,7 +24,7 @@
 <body>
 <!-- 還沒選照片 -->
 <section id="empty" class="empty">
-  <p class="lbl" id="homeVer">Media Edit · 20261217_P0</p>
+  <p class="lbl" id="homeVer">Media Edit · 20261217_P1</p>
   <h1>媒體編輯</h1>
   <p class="lead">一次 1～5 個，只在這支手機處理。</p>
   <!-- 六個功能：正方形圓角方塊，一排三個（使用者 2026/12/16 要求） -->
@@ -294,24 +294,22 @@
     <button class="primary" id="stkPasteBtn">從剪貼簿貼上</button>
   </div>
 </section>
-<!-- 濾鏡（首頁的「濾鏡」）：選一張或好幾張照片，套同一個濾鏡後存到相簿 -->
+<!-- 濾鏡（首頁的「濾鏡」）：選一張照片，套上濾鏡後存到相簿（一次一張） -->
 <section id="fltp" class="page" hidden>
   <div class="pagebar">
     <button class="pill icon" id="fltBack" aria-label="返回"></button>
     <span class="title">濾鏡</span>
-    <button class="pill" id="fltPick">加照片</button>
+    <button class="pill" id="fltPick">換照片</button>
   </div>
   <!-- 按住照片：暫時看原圖 -->
   <div class="cutwrap fltwrap" id="fltWrap">
     <canvas id="fltCanvas" aria-label="套上濾鏡的照片（按住看原圖）"></canvas>
     <span class="flttag mono" id="fltTag" hidden></span>
-    <div class="cutadd" id="fltAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>選照片</span><small>一次可以選好幾張，套同一個濾鏡</small><div class="tiles" id="fltTiles"></div></div>
+    <div class="cutadd" id="fltAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>選照片</span><small>選一張照片，套上濾鏡後存到相簿</small><div class="tiles" id="fltTiles"></div></div>
   </div>
-  <div class="thumbs fltthumbs" id="fltThumbs"></div>
-  <div class="coltools">
-    <span class="lbl">Filter</span>
+  <!-- 濾鏡選項和強度擠在同一排，讓照片可以更大（使用者 2026/12/17） -->
+  <div class="fltbar">
     <div class="opts" id="fltList"></div>
-    <span class="lbl">Strength</span>
     <div class="num"><input id="fltStrength" type="range" min="0" max="100" step="5" aria-label="濾鏡強度"><output id="fltStrengthOut" class="mono"></output></div>
   </div>
   <div class="pagefoot">
@@ -341,7 +339,7 @@
 <input type="file" id="colFile" class="vh" accept="image/*" multiple>
 <input type="file" id="cutFile" class="vh" accept="image/*">
 <input type="file" id="stkFile" class="vh" accept="image/*" multiple>
-<input type="file" id="fltFile" class="vh" accept="image/*" multiple>
+<input type="file" id="fltFile" class="vh" accept="image/*">
 
 <!-- 回到首頁前確認（會移除選好的照片和影片） -->
 <div id="confirm" class="dlg-bg" hidden>

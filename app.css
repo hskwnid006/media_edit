@@ -349,12 +349,15 @@ body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title,#fltp .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
 #cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child,#fltp .pagebar>.pill:last-child{margin-left:auto}
 /* 濾鏡頁：照片底是素色（不是去背的灰白格），左上角小標籤顯示「原圖」或濾鏡名稱 */
-.fltwrap{background:var(--s900);touch-action:none;-webkit-touch-callout:none}
+.fltwrap{margin:8px 8px 0;border-radius:14px;background:var(--s900);box-shadow:none;touch-action:none;-webkit-touch-callout:none}
+.fltbar{flex-shrink:0;display:flex;align-items:center;gap:14px;padding:12px 20px 0}
+.fltbar .opts{flex:0 0 auto;margin:0;padding:0;max-width:45%}
+.fltbar .num{flex:1;min-width:0}
+#fltp .pagefoot{padding-top:10px}
 #fltCanvas{display:block;pointer-events:none}
 .flttag{position:absolute;left:10px;top:10px;height:24px;line-height:24px;padding:0 10px;border-radius:12px;background:rgba(29,29,31,.72);color:#fff;font-size:11.5px;pointer-events:none}
-.fltthumbs{flex-shrink:0;padding:12px 16px 0}
-body.flt-busy #fltp .coltools,body.flt-busy .fltthumbs{pointer-events:none;opacity:.45}
-body.flt-none #fltp .coltools{opacity:.4;pointer-events:none}
+body.flt-busy .fltbar{pointer-events:none;opacity:.45}
+body.flt-none .fltbar{opacity:.4;pointer-events:none}
 /* 貼紙透明格子底與卡片預覽 */
 .checker{background-color:#fff;background-image:linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%),linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%);background-size:14px 14px;background-position:0 0,7px 7px}
 .stkpv{display:block;width:100%;aspect-ratio:4/3;border:0;padding:0;cursor:pointer}
