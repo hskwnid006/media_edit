@@ -42,6 +42,10 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-web
 .empty .lead{margin:0 0 30px;color:var(--s400);font-size:16px;line-height:1.6}
 .empty .primary{width:100%}
 .empty .outline{width:100%;margin-top:12px}
+/* 首頁六個功能：正方形圓角方塊，直的排（一排兩個、共三排）；方塊大小跟「一排三個」時一樣（使用者 2026/12/16） */
+.hometiles{display:grid;grid-template-columns:repeat(2,calc((100% - 24px) / 3));gap:12px;justify-content:center}
+.empty .hometile{width:auto;margin:0;aspect-ratio:1;min-height:0;border-radius:22px;padding:10px 6px;flex-direction:column;gap:10px;font-size:14px;line-height:1.3;text-align:center}
+.hometile .ic{width:28px;height:28px}
 .empty .foot{position:absolute;left:28px;right:28px;bottom:calc(env(safe-area-inset-bottom) + 22px);text-align:center}
 
 /* ---------- 照片（滿版，在面板上面） ---------- */
@@ -342,8 +346,15 @@ body.no-items .sheet-body > :not(.thumbs){pointer-events:none;opacity:.4}
 body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagefoot .btns .outline{flex:0 0 42%}
 /* 簽名去背、照片拼貼、貼紙：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
-#cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
-#cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child{margin-left:auto}
+#cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title,#fltp .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
+#cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child,#fltp .pagebar>.pill:last-child{margin-left:auto}
+/* 濾鏡頁：照片底是素色（不是去背的灰白格），左上角小標籤顯示「原圖」或濾鏡名稱 */
+.fltwrap{background:var(--s900);touch-action:none;-webkit-touch-callout:none}
+#fltCanvas{display:block;pointer-events:none}
+.flttag{position:absolute;left:10px;top:10px;height:24px;line-height:24px;padding:0 10px;border-radius:12px;background:rgba(29,29,31,.72);color:#fff;font-size:11.5px;pointer-events:none}
+.fltthumbs{flex-shrink:0;padding:12px 16px 0}
+body.flt-busy #fltp .coltools,body.flt-busy .fltthumbs{pointer-events:none;opacity:.45}
+body.flt-none #fltp .coltools{opacity:.4;pointer-events:none}
 /* 貼紙透明格子底與卡片預覽 */
 .checker{background-color:#fff;background-image:linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%),linear-gradient(45deg,#EAEAEF 25%,transparent 25%,transparent 75%,#EAEAEF 75%);background-size:14px 14px;background-position:0 0,7px 7px}
 .stkpv{display:block;width:100%;aspect-ratio:4/3;border:0;padding:0;cursor:pointer}

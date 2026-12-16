@@ -249,6 +249,7 @@ function showPage(page) {
   $('#collage').hidden = page !== 'collage';
   $('#cut').hidden = page !== 'cut';
   $('#stks').hidden = page !== 'stks';
+  $('#fltp').hidden = page !== 'fltp';
   render();
   if (page === 'main' && state.pendingReload && !state.items.length) location.reload();
 }
