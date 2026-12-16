@@ -558,7 +558,7 @@ function drawThumb(item) {
   const c = item.thumb, ctx = ctx2d(c);
   ctx.fillStyle = '#E8E8ED'; ctx.fillRect(0, 0, c.width, c.height);
   if (!item.prev) return;
-  const p = item.prev, s = Math.min(p.width, p.height);
+  const p = viewOf(item), s = Math.min(p.width, p.height);
   const sx = (p.width - s) / 2, sy = (p.height - s) / 2;
   ctx.drawImage(p, sx, sy, s, s, 0, 0, c.width, c.height);
   if (item.stickers.length || hasText(item)) {
@@ -582,6 +582,7 @@ function makeThumb(item) {
 
 function freeItem(it) {
   freeCanvas(it.prev); freeCanvas(it.thumb);
+  if (it._fprev) freeCanvas(it._fprev.c);
   if (it.kind === 'video') freeVideo(it);
 }
 
@@ -636,6 +637,7 @@ async function renderJpeg(item, onProgress) {
     const W = d.img.naturalWidth, H = d.img.naturalHeight;
     layers = item.texts.map(t => ({ t, layer: watermarkLayer(W, H, t, colorSpace) })).filter(x => x.layer);
     const stripH = Math.max(8, Math.min(H, Math.floor(STRIP / W / 8) * 8));
+    const fFn = filterFnOf(item);
     c = makeCanvas(W, stripH);
     const ctx = ctx2d(c, colorSpace, { willReadFrequently: true });
     const enc = createJpegEncoder(W, H, JPEG_QUALITY, [meta.exif, ...(colorSpace === 'display-p3' ? meta.icc : [])]);
@@ -643,6 +645,7 @@ async function renderJpeg(item, onProgress) {
       const h = Math.min(stripH, H - y);
       ctx.clearRect(0, 0, W, stripH);
       ctx.drawImage(d.img, 0, y, W, h, 0, 0, W, h);
+      if (fFn) { const im = ctx.getImageData(0, 0, W, h, { colorSpace: 'srgb' }); fFn(im.data); ctx.putImageData(im, 0, 0); }   // 濾鏡只套在照片上（文字、簽名、貼紙不變色）；一律在 sRGB 算，跟預覽一致
       if (item.stickers.length) {
         ctx.save(); ctx.translate(0, -y);
         drawStickers(ctx, W, H, item.stickers);
@@ -669,6 +672,8 @@ async function renderPng(item) {
   const c = makeCanvas(Math.max(1, Math.floor(w * k)), Math.max(1, Math.floor(h * k)));
   const ctx = c.getContext('2d');
   ctx.drawImage(d.img, 0, 0, c.width, c.height);
+  const fFn = filterFnOf(item);
+  if (fFn) { const im = ctx.getImageData(0, 0, c.width, c.height); fFn(im.data); ctx.putImageData(im, 0, 0); }
   releaseImage(d);
   drawStickers(ctx, c.width, c.height, item.stickers);
   for (const t of item.texts) drawWatermark(ctx, c.width, c.height, t);
@@ -685,7 +690,25 @@ function revealSaveBar() {
   const go = () => { const b = $('#sheetBody'); b.scrollTop = b.scrollHeight; };
   go(); requestAnimationFrame(go);
 }
-const hasContent = it => it.texts.some(t => (t.text || '').trim()) || it.stickers.length > 0;
+/* 濾鏡（filter.js）：每張照片各自的 it.filter = { id, strength }；影片目前不套濾鏡 */
+const hasFilter = it => !!(it && it.kind !== 'video' && it.filter && FILTERS[it.filter.id] && it.filter.strength > 0);
+const filterFnOf = it => (hasFilter(it) ? makeFilterFn(it.filter.id, it.filter.strength) : null);
+// 畫面上用的照片：有濾鏡就用套好的縮小版（濾鏡沒變就沿用，不重算）
+function viewOf(it) {
+  if (!it.prev || !hasFilter(it)) return it.prev;
+  const key = `${it.filter.id}|${it.filter.strength}`;
+  if (it._fprev && it._fprev.key === key) return it._fprev.c;
+  const c = it._fprev ? it._fprev.c : makeCanvas(1, 1);
+  c.width = it.prev.width; c.height = it.prev.height;
+  const x = ctx2d(c, undefined, { willReadFrequently: true });
+  x.drawImage(it.prev, 0, 0);
+  const im = x.getImageData(0, 0, c.width, c.height, { colorSpace: 'srgb' });   // 濾鏡是照 sRGB 算出來的
+  filterFnOf(it)(im.data);
+  x.putImageData(im, 0, 0);
+  it._fprev = { key, c };
+  return c;
+}
+const hasContent = it => it.texts.some(t => (t.text || '').trim()) || it.stickers.length > 0 || hasFilter(it);
 
 // 把還沒做好的照片做出來（做好的存在 it.result，沒再修改就不用重做）
 async function renderItems(items, force) {
@@ -827,7 +850,7 @@ function renderInner() {
     if (controlsFor !== null) { controlsFor = null; loadControls(); }
     $('#text').value = '';
     renderThumbs(); $('#bar').hidden = true; syncTimeline(); renderAddText(null);
-    $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null); renderLayerOpacity(null);
+    $('#addSticker').disabled = true; $('#stickCount').textContent = 'Images · 0'; renderStickerList(null); renderLayerOpacity(null); renderFilterTab(null);
     if (typeof renderSigTab === 'function') renderSigTab(null);
     if (typeof renderStkTab === 'function') renderStkTab(null);
     renderPull(null, 0);
@@ -848,7 +871,7 @@ function renderInner() {
   $('#stickCount').textContent = `Images · ${cur ? cur.stickers.filter(s => !s.sig && !s.isLib).length : 0}`;
   renderStickerList(cur);
   renderLayerOpacity(cur);
-  if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
+  renderFilterTab(cur);  if (typeof renderSigTab === 'function') renderSigTab(cur);   // 簽名分頁（sign.js）
   if (typeof renderStkTab === 'function') renderStkTab(cur);   // 貼紙分頁（stickerlib.js）
   // 套用到其他張（統一整包套用）
   const others = state.items.filter(it => it !== cur && !it.error).length;
@@ -901,7 +924,7 @@ function renderPull(cur, others) {
   box.textContent = '';
   for (const it of candidates) {
     const b = document.createElement('button');
-    const usable = hasText(it) || it.stickers.length > 0;
+    const usable = hasText(it) || it.stickers.length > 0 || hasFilter(it);
     b.className = 'pth' + (it.id === state.pullFrom ? ' on' : '');
     b.disabled = !usable || state.busy;
     b.setAttribute('aria-label', `從第 ${state.items.indexOf(it) + 1} ${unitOne(it)}`);
@@ -1104,7 +1127,7 @@ function drawPreview() {
   if (cv.width !== it.prev.width || cv.height !== it.prev.height) { cv.width = it.prev.width; cv.height = it.prev.height; }
   const W = cv.width, H = cv.height;
   const ctx = ctx2d(cv);
-  ctx.drawImage(it.prev, 0, 0);
+  ctx.drawImage(viewOf(it), 0, 0);
   drawStickers(ctx, W, H, it.stickers);
   for (const t of it.texts) drawWatermark(ctx, W, H, t);
   if (state.sel && !state.busy) drawSelection(ctx, it, W, H);
@@ -1437,11 +1460,12 @@ function copyEdit(src, dst, withStickers = true) {
     // 圖片／簽名／貼紙大小照「短邊的比例」換算，直的、橫的照片看起來一樣大
     const srcShort = Math.min(src.w, src.h) || 1, short = Math.min(dst.w, dst.h) || 1;
     dst.stickers = src.stickers.map(st => Object.assign({}, st, { thumb: null, _r: null, id: nextId++, w: st.w * src.w / srcShort * short / (dst.w || 1) }));
+    if (dst.kind !== 'video') dst.filter = src.filter ? Object.assign({}, src.filter) : null;   // 濾鏡一起帶過去（影片不套）
   }
   dst.result = null;
   drawThumb(dst);
 }
-const canCopy = (src, withStickers = true) => withStickers ? (hasText(src) || src.stickers.length > 0) : hasText(src);
+const canCopy = (src, withStickers = true) => withStickers ? (hasText(src) || src.stickers.length > 0 || hasFilter(src)) : hasText(src);
 
 // 把這張的編輯套用到其他張
 function applyToOthers(withStickers = true) {
@@ -1570,16 +1594,46 @@ $('#stickerFile').addEventListener('change', async e => {
 });
 $('#imgOpacity').addEventListener('input', e => setLayerOpacity('img', +e.target.value));
 $('#stkOpacity').addEventListener('input', e => setLayerOpacity('stk', +e.target.value));
+// 濾鏡分頁：「原圖」＋每個濾鏡一顆選項，下面是強度
+function renderFilterTab(cur) {
+  const ok = !!(cur && cur.prev && cur.kind !== 'video') && !state.busy;
+  const id = hasFilter(cur) || (cur && cur.filter && FILTERS[cur.filter.id]) ? cur.filter.id : '';
+  document.querySelectorAll('#fltList .chip').forEach(b => { b.classList.toggle('on', b.dataset.f === id); b.disabled = !ok; });
+  const r = $('#fltStrength'), v = id ? cur.filter.strength : 100;
+  r.disabled = !ok || !id;
+  r.value = v; setRangeFill(r);
+  $('#fltStrengthOut').textContent = `${v}%`;
+  $('#fltNote').hidden = !(cur && cur.kind === 'video');
+}
+function setFilter(patch) {
+  const it = state.items[state.cur];
+  if (!it || !it.prev || it.kind === 'video' || state.busy) return;
+  if ('id' in patch && !patch.id) it.filter = null;
+  else it.filter = Object.assign({ id: (it.filter && it.filter.id) || Object.keys(FILTERS)[0], strength: (it.filter && it.filter.strength) || 100 }, patch);
+  invalidate();
+  render();
+}
+(() => {
+  const box = $('#fltList');
+  for (const [id, name] of [['', '原圖'], ...Object.entries(FILTERS).map(([k, f]) => [k, f.name])]) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dataset.f = id; b.textContent = name;
+    b.addEventListener('click', () => setFilter({ id }));
+    box.appendChild(b);
+  }
+  $('#fltStrength').addEventListener('input', e => setFilter({ strength: +e.target.value }));
+})();
 // 清除：只把這張的文字、簽名和圖片拿掉（照片本身還在），先確認
 async function clearCurrentEdit() {
   const it = state.items[state.cur];
   if (state.busy || !it || !hasContent(it)) return;
   const u = unitOne(it);
-  if (!await ask({ t: `清除這${u}的編輯？`, d: `文字、簽名和圖片會從這${u}拿掉，${it.kind === 'video' ? '影片' : '照片'}本身還在。`, ok: '清除', danger: true })) return;
+  if (!await ask({ t: `清除這${u}的編輯？`, d: `文字、簽名、圖片和濾鏡會從這${u}拿掉，${it.kind === 'video' ? '影片' : '照片'}本身還在。`, ok: '清除', danger: true })) return;
   pauseVideo();
   it.t = Object.assign({}, it.t, { text: '', pos: DEFAULTS.pos, cx: DEFAULTS.cx, cy: DEFAULTS.cy });
   it.texts = [it.t];
   it.stickers = [];
+  it.filter = null;
   it.result = null;
   drawThumb(it);
   state.sel = null;
