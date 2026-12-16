@@ -346,12 +346,11 @@ body.no-items .sheet-body > :not(.thumbs){pointer-events:none;opacity:.4}
 body.cut-none #cut .coltools{opacity:.4;pointer-events:none}
 #cut .pagefoot .btns .outline{flex:0 0 42%}
 /* 簽名去背、照片拼貼、貼紙：標題一定在整個畫面正中間（不受左右按鈕寬度、右邊按鈕藏起來影響） */
-#cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title,#fltp .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
+#cut .pagebar .title,#collage .pagebar .title,#stks .pagebar .title{position:absolute;left:50%;transform:translateX(-50%);top:var(--topgap);bottom:0;display:flex;align-items:center;white-space:nowrap;pointer-events:none}
 #cut .pagebar>.pill:last-child,#stks .pagebar>.pill:last-child,#fltp .pagebar>.pill:last-child{margin-left:auto}
 /* 濾鏡頁：照片底是素色（不是去背的灰白格），左上角小標籤顯示「原圖」或濾鏡名稱 */
-/* 濾鏡頁：照片盡量大（使用者 2026/12/17）。照片從狀態列下 12px 開始（避開 iOS 26 的系統模糊），返回／換照片浮在照片上；左右不留邊 */
+/* 濾鏡頁：照片盡量大（使用者 2026/12/17）。照片從狀態列下 12px 開始（避開 iOS 26 的系統模糊），返回／換照片浮在照片上（不放「濾鏡」標題，使用者說佔位子）；左右不留邊 */
 #fltp .pagebar{position:absolute;left:0;right:0;top:env(safe-area-inset-top);z-index:3}
-#fltp .pagebar .title{top:calc(var(--topgap) + 2px);bottom:auto;height:30px;padding:0 14px;border-radius:15px;background:rgba(226,226,229,.88);font-size:15px}
 .fltwrap{margin:12px 0 0;border-radius:0;background:var(--bg);box-shadow:none;touch-action:none;-webkit-touch-callout:none}
 .fltwrap .cutadd{top:64px;left:12px;right:12px;bottom:12px}
 .fltbar{flex-shrink:0;display:flex;align-items:center;gap:14px;padding:8px 20px 0}
